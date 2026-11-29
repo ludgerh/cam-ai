@@ -25,6 +25,7 @@ from django.contrib.auth import get_user
 from channels.db import database_sync_to_async
 from access.c_access import access
 from eventers.event_counts import add_event_counts
+from schools.image_counts import add_image_counts
 from streams.models import stream
 from globals.c_globals import viewables
 from tools.l_tools import djconf
@@ -79,7 +80,9 @@ class OneCamView(View):
       ),
       'detectorlist': await filter_items(stream, 'D', request.user, 'R'),
       'eventerlist': await filter_items(stream, 'E', request.user, 'R'),
-      'schoollist': await filter_items(school, 'S', request.user, 'R'),
+      'schoollist': await database_sync_to_async(add_image_counts)(
+        await filter_items(school, 'S', request.user, 'R')
+      ),
       'schoollist_write': await filter_items(school, 'S', request.user, 'W'),
       'myurl': myurl,
       'form': form,
@@ -159,7 +162,9 @@ class OneDetView(View):
       ),
       'detectorlist': await filter_items(stream, 'D', request.user, 'R'),
       'eventerlist': await filter_items(stream, 'E', request.user, 'R'),
-      'schoollist': await filter_items(school, 'S', request.user, 'R'),
+      'schoollist': await database_sync_to_async(add_image_counts)(
+        await filter_items(school, 'S', request.user, 'R')
+      ),
       'schoollist_write': await filter_items(school, 'S', request.user, 'W'),
       'myurl' : myurl,
       'form' : form,
@@ -253,7 +258,9 @@ class OneEveView(View):
       ),
       'detectorlist': await filter_items(stream, 'D', request.user, 'R'),
       'eventerlist': await filter_items(stream, 'E', request.user, 'R'),
-      'schoollist': await filter_items(school, 'S', request.user, 'R'),
+      'schoollist': await database_sync_to_async(add_image_counts)(
+        await filter_items(school, 'S', request.user, 'R')
+      ),
       'schoollist_write': await filter_items(school, 'S', request.user, 'W'),
       'myurl' : myurl,
       'form' : form,

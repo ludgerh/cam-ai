@@ -35,6 +35,7 @@ from startup.redis import my_redis as startup_redis
 from tools.l_smtp import l_smtp, l_msg
 from access.c_access import access
 from eventers.event_counts import add_event_counts
+from schools.image_counts import add_image_counts
 from streams.models import stream
 from core.models import plugin as plugin_db
 from tf_workers.models import school
@@ -82,10 +83,10 @@ class config(myTemplateView):
         stream.objects.filter(active=True).filter(eve_mode_flag__gt=0), 'E', 
         self.request.user, 'R'
       ),
-      'schoollist' : access.filter_items(
+      'schoollist' : add_image_counts(access.filter_items(
         school.objects.filter(active=True), 'S', 
         self.request.user, 'R'
-      ),
+      )),
     })
     if 'open' in kwargs:
       context.update({

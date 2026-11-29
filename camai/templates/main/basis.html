@@ -147,7 +147,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
                 {% spaceless %}
                   {% for item in schoollist %}
                     {% if item.id != 1 or user.is_superuser or user.is_staff %}
-                      <li><a class="dropdown-item" href="/schools/images/{{ item.id }}/">{{ item.name }}</a></li>
+                      <li><a class="dropdown-item" href="/schools/images/{{ item.id }}/">
+                        {{ item.id }}) <b>{{ item.name }}</b> ({{ item.all_images }})
+                      </a></li>
                     {% endif %}
                   {% endfor %}
                   <div class="dropdown-divider"></div>
