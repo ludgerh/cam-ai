@@ -60,6 +60,20 @@ class QuantizeLrTest(SimpleTestCase):
     self.assertAlmostEqual(quantize_lr(2e-4), 10 ** -3.5)
     self.assertAlmostEqual(quantize_lr(1.5e-4), 1e-4)
 
+  @patch('plugins.train_worker_gpu.train_worker_gpu.LR_STEP_EXP', 0.25)
+  def test_quarter_steps(self):
+    # tune_school --lr-step 0.25: four steps per decade
+    self.assertAlmostEqual(quantize_lr(1e-4 / 10 ** 0.25), 10 ** -4.25)
+    self.assertAlmostEqual(quantize_lr(10 ** -4.25 / 10 ** 0.25), 10 ** -4.5)
+    self.assertAlmostEqual(quantize_lr(1.5e-4), 10 ** -3.75)
+    self.assertAlmostEqual(quantize_lr(1e-6), 1e-6)
+
+  @patch('plugins.train_worker_gpu.train_worker_gpu.LR_STEP_EXP', 1.0)
+  def test_full_steps(self):
+    self.assertAlmostEqual(quantize_lr(1e-4 / 10.0), 1e-5)
+    self.assertAlmostEqual(quantize_lr(2e-4), 1e-4)
+    self.assertAlmostEqual(quantize_lr(5e-4), 1e-3)
+
   def test_zero(self):
     self.assertEqual(quantize_lr(0.0), 0.0)
 

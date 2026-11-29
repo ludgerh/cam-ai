@@ -16,12 +16,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 """
 
 # Grid search over gamma_min, gamma_step, gamma_max, the start value of
-# the image augmentation and l_rate_max for one school. Without --lr-max the
-# l_rate_max of the exported school is used. model_finetuning is 10000 (all
-# layers from the start) unless --finetuning is given, e.g. -2 for stages
-# from the head to all layers. Every combination is trained
-# completely (all finetuning stages) and repeated, because single runs
-# differ by about +-2 validation errors by chance alone.
+# the image augmentation, l_rate_max and the LR step for one school. Without
+# --lr-max the l_rate_max of the exported school is used. --lr-step is the
+# exponent of one LR change (LR_STEP_EXP of the GPU plugin, 0.5 = sqrt(10)).
+# model_finetuning is 10000 (all layers from the start) unless --finetuning
+# is given, e.g. -2 for stages from the head to all layers. Every combination
+# is trained completely (all finetuning stages) and repeated, because single
+# runs differ by about +-2 validation errors by chance alone.
 #
 #   python manage.py export_school 8 --frames 0
 #   python manage.py tune_school temp/test_schools/school8/ --dry-run
@@ -47,9 +48,12 @@ from django.db import connection, connections
 from django.utils.dateparse import parse_datetime
 
 TEST_DB_NAME = 'test_camai_tune'
+# LR_STEP_EXP of the GPU plugin before it could be varied
+DEFAULT_LR_STEP = 0.5
 
 RESULT_FIELDS = [
-  'gamma_min', 'gamma_step', 'gamma_max', 'aug', 'lr_max', 'repeat', 'status',
+  'gamma_min', 'gamma_step', 'gamma_max', 'aug', 'lr_max', 'lr_step', 'repeat',
+  'status',
   'val_errors', 'val_bce', 'val_recall', 'val_precision', 'best_epoch',
   'epochs', 'minutes', 'log',
 ]
@@ -57,19 +61,20 @@ RESULT_FIELDS = [
 LOG_HEADER = ('#\tPh\tSec\tLR\tBCE \tFT\tAugm\tGamma\tBinAcc\tRec\tPrec \t'
   'val_BCE\tval_BinAcc\tval_Rec\tval_Prec \tval_Err\n')
 
-def build_grid(gamma_mins, gamma_steps, gamma_maxs, augs, lr_maxs):
+def build_grid(gamma_mins, gamma_steps, gamma_maxs, augs, lr_maxs,
+    lr_steps = (DEFAULT_LR_STEP, )):
   """
   All parameter combinations without duplicates. With step 0 or
   gamma_max <= gamma_min gamma stays constant, so these collapse to
   (gamma_min, 0, gamma_min).
   """
   result = []
-  for gamma_min, gamma_step, gamma_max, aug, lr_max in product(
-      gamma_mins, gamma_steps, gamma_maxs, augs, lr_maxs):
+  for gamma_min, gamma_step, gamma_max, aug, lr_max, lr_step in product(
+      gamma_mins, gamma_steps, gamma_maxs, augs, lr_maxs, lr_steps):
     if gamma_step <= 0.0 or gamma_max <= gamma_min:
       gamma_step = 0.0
       gamma_max = gamma_min
-    combo = (gamma_min, gamma_step, gamma_max, aug, lr_max)
+    combo = (gamma_min, gamma_step, gamma_max, aug, lr_max, lr_step)
     if combo not in result:
       result.append(combo)
   return(result)
@@ -78,17 +83,46 @@ def combo_key(combo, repeat):
   return(tuple(f'{value:g}' for value in combo) + (str(repeat), ))
 
 def row_combo(row, default_lr_max):
-  # Results written before lr_max was varied have no lr_max column. These
-  # runs used the l_rate_max of the school.
+  # Results written before lr_max or lr_step was varied have no such column.
+  # These runs used the l_rate_max of the school and steps of sqrt(10).
   return((float(row['gamma_min']), float(row['gamma_step']),
     float(row['gamma_max']), float(row['aug']),
-    float(row.get('lr_max') or default_lr_max)))
+    float(row.get('lr_max') or default_lr_max),
+    float(row.get('lr_step') or DEFAULT_LR_STEP)))
+
+def run_name(combo, repeat):
+  # The default LR step is left out, so the names of older runs stay valid
+  name = 'g%g-%g-%g_a%g_l%g' % combo[:5]
+  if combo[5] != DEFAULT_LR_STEP:
+    name += '_s%g' % combo[5]
+  return(name + '_r%d' % repeat)
 
 def read_results(filename):
   if not os.path.exists(filename):
     return([])
   with open(filename, newline = '') as f:
     return(list(csv.DictReader(f)))
+
+def append_result(filename, row, default_lr_max):
+  # A results.csv from before a column was added is rewritten with all
+  # columns first, otherwise the new row would not match the header.
+  # Missing values are filled in as row_combo() reads them.
+  rows = read_results(filename)
+  if rows and list(rows[0].keys()) != RESULT_FIELDS:
+    for item in rows:
+      item.setdefault('lr_max', f'{default_lr_max:g}')
+      item.setdefault('lr_step', f'{DEFAULT_LR_STEP:g}')
+    mode = 'w'
+  else:
+    rows = []
+    mode = 'a'
+  new_file = mode == 'w' or not os.path.exists(filename)
+  with open(filename, mode, newline = '') as f:
+    writer = csv.DictWriter(f, fieldnames = RESULT_FIELDS,
+      extrasaction = 'ignore')
+    if new_file:
+      writer.writeheader()
+    writer.writerows(rows + [row])
 
 def summarize(rows, default_lr_max):
   """
@@ -119,14 +153,14 @@ def summarize(rows, default_lr_max):
 
 def format_summary(summary):
   lines = [
-    'gamma_min  gamma_step  gamma_max   aug     lr_max  runs  errors (min-max)'
-    '  val_bce    minutes',
+    'gamma_min  gamma_step  gamma_max   aug     lr_max  lr_step  runs'
+    '  errors (min-max)  val_bce    minutes',
   ]
   for item in summary:
-    gamma_min, gamma_step, gamma_max, aug, lr_max = item['combo']
+    gamma_min, gamma_step, gamma_max, aug, lr_max, lr_step = item['combo']
     lines.append(
       f'{gamma_min:9.2f}  {gamma_step:10.2f}  {gamma_max:9.2f}  {aug:4.2f}'
-      f'  {lr_max:9.3e}'
+      f'  {lr_max:9.3e}  {lr_step:7.3f}'
       f'  {item["runs"]:4d}  {item["errors_mean"]:6.1f} '
       f'({item["errors_min"]}-{item["errors_max"]})'
       f'  {item["val_bce_mean"]:.6f}  {item["minutes_mean"]:7.0f}'
@@ -147,7 +181,8 @@ class fake_djconf():
   getconfigfloat = getconfig
   getconfigbool = getconfig
 
-def run_training(db_name, school_id, fit_id, gpu_nr, gpu_mem_limit, config):
+def run_training(db_name, school_id, fit_id, gpu_nr, gpu_mem_limit, config,
+    lr_step):
   # Runs in its own process, like the live trainers: TensorFlow and the GPU
   # memory are released completely after every run. manage.py sets the start
   # method to 'spawn', so Django is set up again here and the settings point
@@ -169,6 +204,7 @@ def run_training(db_name, school_id, fit_id, gpu_nr, gpu_mem_limit, config):
   with (
     patch('plugins.train_worker_gpu.train_worker_gpu.djconf',
       fake_djconf(config)),
+    patch('plugins.train_worker_gpu.train_worker_gpu.LR_STEP_EXP', lr_step),
     # Quota needs the disk usage from the live redis
     patch('users.userinfo.free_quota', lambda myuser: 1),
   ):
@@ -184,8 +220,8 @@ def link_or_copy(src, dst):
     copy2(src, dst)
 
 class Command(BaseCommand):
-  help = ('Grid search over gamma, augmentation and l_rate_max for one '
-    'exported school')
+  help = ('Grid search over gamma, augmentation, l_rate_max and the LR step '
+    'for one exported school')
 
   def add_arguments(self, parser):
     parser.add_argument('export_dir',
@@ -201,6 +237,9 @@ class Command(BaseCommand):
       help = 'Start value of the image augmentation')
     parser.add_argument('--lr-max', type = float, nargs = '+', default = None,
       help = 'l_rate_max, default: the value of the exported school')
+    parser.add_argument('--lr-step', type = float, nargs = '+',
+      default = [DEFAULT_LR_STEP],
+      help = 'Exponent of one LR change, 0.5 = factor sqrt(10)')
     parser.add_argument('--finetuning', type = int, default = 10000,
       help = 'model_finetuning of the runs, -2 = all stages, '
         '>0 = number of base model layers trained from the start '
@@ -230,10 +269,11 @@ class Command(BaseCommand):
     with open(export_dir + 'school.json') as f:
       export = json.load(f)
     default_lr_max = export['school']['l_rate_max']
+    options['default_lr_max'] = default_lr_max
 
     grid = build_grid(options['gamma_min'], options['gamma_step'],
       options['gamma_max'], options['aug'],
-      options['lr_max'] or [default_lr_max])
+      options['lr_max'] or [default_lr_max], options['lr_step'])
     done = {combo_key(row_combo(row, default_lr_max), int(row['repeat']))
       for row in read_results(results_file) if row['status'] == 'Done'}
     runs = [(combo, repeat)
@@ -243,8 +283,8 @@ class Command(BaseCommand):
     self.stdout.write(f'{len(grid)} combinations x {options["repeats"]} repeats, '
       f'{len(runs)} runs to do ({len(done)} already done)')
     for combo, repeat in runs:
-      self.stdout.write('  gamma %g / %g / %g, aug %g, lr_max %g, repeat %d'
-        % (combo + (repeat, )))
+      self.stdout.write('  gamma %g / %g / %g, aug %g, lr_max %g, lr_step %g, '
+        'repeat %d' % (combo + (repeat, )))
     if options['dry_run'] or not runs:
       if done:
         self.stdout.write('\n' + format_summary(summarize(
@@ -323,8 +363,8 @@ class Command(BaseCommand):
     }
     durations = []
     for count, (combo, repeat) in enumerate(runs, 1):
-      gamma_min, gamma_step, gamma_max, aug, lr_max = combo
-      name = 'g%g-%g-%g_a%g_l%g_r%d' % (combo + (repeat, ))
+      gamma_min, gamma_step, gamma_max, aug, lr_max, lr_step = combo
+      name = run_name(combo, repeat)
       eta = ''
       if durations:
         eta = (', about %.1f h left'
@@ -359,7 +399,7 @@ class Command(BaseCommand):
       start = time()
       process = Process(target = run_training, args = (
         connection.settings_dict['NAME'], school_id, myfit.id,
-        options['gpu'], options['gpu_mem_limit'], dict(config)))
+        options['gpu'], options['gpu_mem_limit'], dict(config), lr_step))
       process.start()
       try:
         process.join()
@@ -377,6 +417,7 @@ class Command(BaseCommand):
         'gamma_max' : f'{gamma_max:g}',
         'aug' : f'{aug:g}',
         'lr_max' : f'{lr_max:g}',
+        'lr_step' : f'{lr_step:g}',
         'repeat' : repeat,
         'status' : myfit.status,
         'val_errors' : myfit.val_errors,
@@ -388,12 +429,7 @@ class Command(BaseCommand):
         'minutes' : round(durations[-1] / 60.0, 1),
         'log' : logfile,
       }
-      new_file = not os.path.exists(results_file)
-      with open(results_file, 'a', newline = '') as f:
-        writer = csv.DictWriter(f, fieldnames = RESULT_FIELDS)
-        if new_file:
-          writer.writeheader()
-        writer.writerow(row)
+      append_result(results_file, row, options['default_lr_max'])
       self.stdout.write(f'  {myfit.status}: {myfit.val_errors} errors, '
         f'val_bce {myfit.val_bce:.6f}, {row["epochs"]} epochs, '
         f'{row["minutes"]} min')
@@ -405,7 +441,7 @@ class Command(BaseCommand):
       for count, item in enumerate(myfit.epoch_set.order_by('id'), 1):
         f.write('\t'.join((
           str(count), str(item.phase), f'{item.seconds:.0f}',
-          f'{item.learning_rate:.1f}', f'{item.bce:.4g}',
+          f'{item.learning_rate:.2f}', f'{item.bce:.4g}',
           str(item.finetuning), f'{item.augmentation:.4f}',
           f'{item.gamma:.3f}', f'{item.binacc:.4f}', f'{item.recall:.4f}',
           f'{item.precision:.4f}', f'{item.val_bce:.4g}',
