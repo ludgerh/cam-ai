@@ -1,3 +1,4 @@
+# cleanup/views.py
 """
 Copyright (C) 2024-2026 by the CAM-AI team, info@cam-ai.de
 More information and complete source: https://github.com/ludgerh/cam-ai
@@ -20,6 +21,7 @@ from django.views.generic.base import TemplateView
 from django.http import HttpResponse
 from streams.models import stream
 from access.c_access import access
+from eventers.event_counts import add_event_counts
 from tf_workers.models import school
 from tools.l_tools import djconf
 
@@ -36,10 +38,10 @@ class health(LoginRequiredMixin, TemplateView):
         'do_tf_debug', 
         True,
       ),
-      'camlist' : access.filter_items(
+      'camlist' : add_event_counts(access.filter_items(
         stream.objects.filter(active=True).filter(cam_mode_flag__gt=0), 'C', 
         self.request.user, 'R'
-      ),
+      )),
       'streamlist_write' : access.filter_items(
         stream.objects.filter(active=True).filter(cam_mode_flag__gt=0), 'C', 
         self.request.user, 'W'

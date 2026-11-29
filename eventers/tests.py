@@ -19,7 +19,7 @@ import asyncio
 from collections import OrderedDict
 from threading import Lock as t_lock
 from time import time
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from eventers.c_event import c_event
 from eventers.c_eventers import eve_worker
 
@@ -136,3 +136,32 @@ class CheckOutDueTest(SimpleTestCase):
       item.append([])
     first.merge_frames(second)
     self.assertEqual(first.last_add_ts, 20.0)
+
+class EventCountsTest(TestCase):
+
+  def setUp(self):
+    from django.contrib.auth.models import User
+    from streams.models import stream
+    user = User.objects.create(username = 'tester')
+    self.stream1 = stream.objects.create(name = 'one', creator = user)
+    self.stream2 = stream.objects.create(name = 'two', creator = user)
+    self.stream3 = stream.objects.create(name = 'three', creator = user)
+
+  def make_event(self, camera, done = False, deleted = False, xmax = 100):
+    from eventers.models import event
+    event.objects.create(camera = camera, done = done, deleted = deleted, xmax = xmax)
+
+  def test_counts(self):
+    from eventers.event_counts import add_event_counts
+    self.make_event(self.stream1)
+    self.make_event(self.stream1)
+    self.make_event(self.stream1, done = True)
+    self.make_event(self.stream1, deleted = True)  # not shown on the event page
+    self.make_event(self.stream1, xmax = -1)       # unfinished event
+    self.make_event(self.stream2, done = True)
+    streamlist = [self.stream1, self.stream2, self.stream3]
+    self.assertIs(add_event_counts(streamlist), streamlist)
+    self.assertEqual(
+      [(item.new_events, item.all_events) for item in streamlist],
+      [(2, 3), (0, 1), (0, 0)],
+    )

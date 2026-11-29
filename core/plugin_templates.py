@@ -220,6 +220,7 @@ class view_plugin(temp_plugin):
   def menu_context(self, request):
     # The lists the main menu in main/basis.html needs
     from access.c_access import access
+    from eventers.event_counts import add_event_counts
     from streams.models import stream
     from tf_workers.models import school
     from tools.l_tools import djconf
@@ -229,9 +230,9 @@ class view_plugin(temp_plugin):
       'version' : djconf.getconfig('version', 'X.Y.Z'),
       'debug' : settings.DEBUG,
       'user' : request.user,
-      'camlist' : access.filter_items(
+      'camlist' : add_event_counts(access.filter_items(
         streams.filter(cam_mode_flag__gt = 0), 'C', request.user, 'R'
-      ),
+      )),
       'detectorlist' : access.filter_items(
         streams.filter(det_mode_flag__gt = 0), 'D', request.user, 'R'
       ),

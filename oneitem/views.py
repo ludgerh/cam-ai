@@ -24,6 +24,7 @@ from django.views import View
 from django.contrib.auth import get_user
 from channels.db import database_sync_to_async
 from access.c_access import access
+from eventers.event_counts import add_event_counts
 from streams.models import stream
 from globals.c_globals import viewables
 from tools.l_tools import djconf
@@ -73,7 +74,9 @@ class OneCamView(View):
       'token': token,
       'user': request.user,
       'dbline': dbline,
-      'camlist': await filter_items(stream, 'C', request.user, 'R'),
+      'camlist': await database_sync_to_async(add_event_counts)(
+        await filter_items(stream, 'C', request.user, 'R')
+      ),
       'detectorlist': await filter_items(stream, 'D', request.user, 'R'),
       'eventerlist': await filter_items(stream, 'E', request.user, 'R'),
       'schoollist': await filter_items(school, 'S', request.user, 'R'),
@@ -151,7 +154,9 @@ class OneDetView(View):
       'token' : token,
       'user' : request.user,
       'dbline' : dbline,
-      'camlist': await filter_items(stream, 'C', request.user, 'R'),
+      'camlist': await database_sync_to_async(add_event_counts)(
+        await filter_items(stream, 'C', request.user, 'R')
+      ),
       'detectorlist': await filter_items(stream, 'D', request.user, 'R'),
       'eventerlist': await filter_items(stream, 'E', request.user, 'R'),
       'schoollist': await filter_items(school, 'S', request.user, 'R'),
@@ -243,7 +248,9 @@ class OneEveView(View):
       'token' : token,
       'user' : request.user,
       'dbline' : dbline,
-      'camlist': await filter_items(stream, 'C', request.user, 'R'),
+      'camlist': await database_sync_to_async(add_event_counts)(
+        await filter_items(stream, 'C', request.user, 'R')
+      ),
       'detectorlist': await filter_items(stream, 'D', request.user, 'R'),
       'eventerlist': await filter_items(stream, 'E', request.user, 'R'),
       'schoollist': await filter_items(school, 'S', request.user, 'R'),

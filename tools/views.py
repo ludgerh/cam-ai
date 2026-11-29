@@ -47,6 +47,7 @@ from streams.models import stream
 from eventers.models import evt_condition
 from users.models import userinfo
 from access.c_access import access
+from eventers.event_counts import add_event_counts
 from access.models import access_control
 from tf_workers.models import school, worker
 from trainers.models import trainer, trainframe, trainframe_imex
@@ -84,10 +85,10 @@ class myTemplateView(LoginRequiredMixin, TemplateView):
         'do_tf_debug', 
         True,
       ),
-      'camlist' : access.filter_items(
+      'camlist' : add_event_counts(access.filter_items(
         stream.objects.filter(active=True).filter(cam_mode_flag__gt=0), 'C', 
         self.request.user, 'R'
-      ),
+      )),
       'detectorlist' : access.filter_items(
         stream.objects.filter(active=True).filter(det_mode_flag__gt=0), 'D', 
         self.request.user, 'R'
