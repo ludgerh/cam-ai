@@ -17,9 +17,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 # Grid search over gamma_min, gamma_step, gamma_max, the start value of
 # the image augmentation and l_rate_max for one school. Without --lr-max the
-# l_rate_max of the exported school is used. model_finetuning is -2 (stages
-# from the head to all layers) unless --finetuning is given, e.g. the value of
-# the school to train all layers from the start. Every combination is trained
+# l_rate_max of the exported school is used. model_finetuning is 10000 (all
+# layers from the start) unless --finetuning is given, e.g. -2 for stages
+# from the head to all layers. Every combination is trained
 # completely (all finetuning stages) and repeated, because single runs
 # differ by about +-2 validation errors by chance alone.
 #
@@ -201,9 +201,10 @@ class Command(BaseCommand):
       help = 'Start value of the image augmentation')
     parser.add_argument('--lr-max', type = float, nargs = '+', default = None,
       help = 'l_rate_max, default: the value of the exported school')
-    parser.add_argument('--finetuning', type = int, default = -2,
+    parser.add_argument('--finetuning', type = int, default = 10000,
       help = 'model_finetuning of the runs, -2 = all stages, '
-        '>0 = number of base model layers trained from the start')
+        '>0 = number of base model layers trained from the start '
+        '(10000 = all layers)')
     parser.add_argument('--repeats', type = int, default = 2)
     parser.add_argument('--from-last-model', action = 'store_true',
       help = 'Continue from the exported model instead of a new one')
