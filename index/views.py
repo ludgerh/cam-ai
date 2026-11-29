@@ -20,6 +20,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.contrib.auth.decorators import login_required
 from access.c_access import access
+from eventers.event_counts import add_event_counts
 from streams.models import stream
 from tf_workers.models import school
 from tools.l_tools import djconf
@@ -32,10 +33,10 @@ def index(request, mode='C'):
     'debug' : settings.DEBUG,
     'mode' : mode,
     'tf_debug' : request.user.is_superuser and djconf.getconfigbool('do_tf_debug', True),
-    'camlist' : access.filter_items(
+    'camlist' : add_event_counts(access.filter_items(
       stream.objects.filter(active=True).filter(cam_mode_flag__gt=0, demo=False), 'C', 
       request.user, 'R'
-    ),
+    )),
     'detectorlist' : access.filter_items(
       stream.objects.filter(active=True).filter(det_mode_flag__gt=0, demo=False), 'D', 
       request.user, 'R'
@@ -63,10 +64,10 @@ def indexgrid(request, mode='C', start=0, end=0):
     'version' : djconf.getconfig('version', 'X.Y.Z'),
     'debug' : settings.DEBUG,
     'mode' : mode,
-    'camlist' : access.filter_items(
+    'camlist' : add_event_counts(access.filter_items(
       stream.objects.filter(active=True).filter(cam_mode_flag__gt=0, demo=False), 'C', 
       request.user, 'R'
-    ),
+    )),
     'detectorlist' : access.filter_items(
       stream.objects.filter(active=True).filter(det_mode_flag__gt=0, demo=False), 'D', 
       request.user, 'R'
@@ -83,10 +84,10 @@ def indexgrid(request, mode='C', start=0, end=0):
 def landing(request, start=0):
   max_num_cams = djconf.getconfigint('max_num_cams', 3)
   template = loader.get_template('index/landing.html')
-  full_cam_list = access.filter_items(
+  full_cam_list = add_event_counts(access.filter_items(
       stream.objects.filter(active=True).filter(cam_mode_flag__gt=0).order_by('id'), 'C', 
       request.user, 'R'
-  )
+  ))
   full_det_list = access.filter_items(
       stream.objects.filter(active=True).filter(det_mode_flag__gt=0).order_by('id'), 'D', 
       request.user, 'R'

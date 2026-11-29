@@ -34,6 +34,7 @@ from tools.l_break import break_type, BR_LONG
 from startup.redis import my_redis as startup_redis
 from tools.l_smtp import l_smtp, l_msg
 from access.c_access import access
+from eventers.event_counts import add_event_counts
 from streams.models import stream
 from core.models import plugin as plugin_db
 from tf_workers.models import school
@@ -69,10 +70,10 @@ class config(myTemplateView):
         'do_tf_debug', 
         True,
       ),
-      'camlist' : access.filter_items(
+      'camlist' : add_event_counts(access.filter_items(
         stream.objects.filter(active=True).filter(cam_mode_flag__gt=0), 'C', 
         self.request.user, 'R'
-      ),
+      )),
       'detectorlist' : access.filter_items(
         stream.objects.filter(active=True).filter(det_mode_flag__gt=0), 'D', 
         self.request.user, 'R'

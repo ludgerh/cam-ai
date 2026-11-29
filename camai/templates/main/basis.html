@@ -129,7 +129,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
               <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
                 {% spaceless %}
                   {% for item in camlist %}
-                    <li><a class="dropdown-item" href="/eventers/events/{{ item.id }}/">{{ item.name }}</a></li>
+                    <li><a class="dropdown-item" href="/eventers/events/{{ item.id }}/">
+                      {{ item.id }}) {{ item.name }} ({{ item.new_events }}/{{ item.all_events }})
+                    </a></li>
                   {% endfor %}
                 {% endspaceless %}
               </ul>
