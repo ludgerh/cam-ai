@@ -129,9 +129,21 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
               <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
                 {% spaceless %}
                   {% for item in camlist %}
-                    <li><a class="dropdown-item" href="/eventers/events/{{ item.id }}/">
-                      {{ item.id }}) <b>{{ item.name }}</b>
-                      ({{ item.new_events }}/{{ item.all_events }})
+                    <li><a class="dropdown-item d-flex align-items-center"
+                      href="/eventers/events/{{ item.id }}/">
+                      <span class="text-muted small text-end me-2"
+                        style="min-width: 1.5em;">{{ item.id }}</span>
+                      <span class="me-3">{{ item.name }}</span>
+                      <span class="ms-auto">
+                        {% if item.new_events %}
+                          <span class="badge rounded-pill bg-primary"
+                            title="New events">{{ item.new_events }}</span>
+                        {% endif %}
+                      </span>
+                      <span class="text-muted small text-end ms-1"
+                        style="min-width: 2.5em;" title="All events">
+                        {{ item.all_events }}
+                      </span>
                     </a></li>
                   {% endfor %}
                 {% endspaceless %}
@@ -147,8 +159,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
                 {% spaceless %}
                   {% for item in schoollist %}
                     {% if item.id != 1 or user.is_superuser or user.is_staff %}
-                      <li><a class="dropdown-item" href="/schools/images/{{ item.id }}/">
-                        {{ item.id }}) <b>{{ item.name }}</b> ({{ item.all_images }})
+                      <li><a class="dropdown-item d-flex align-items-center"
+                        href="/schools/images/{{ item.id }}/">
+                        <span class="text-muted small text-end me-2"
+                          style="min-width: 1.5em;">{{ item.id }}</span>
+                        <span class="me-3">{{ item.name }}</span>
+                        <span class="ms-auto badge rounded-pill bg-secondary"
+                          title="Images">{{ item.all_images }}</span>
                       </a></li>
                     {% endif %}
                   {% endfor %}
