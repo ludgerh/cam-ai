@@ -221,6 +221,7 @@ class view_plugin(temp_plugin):
     # The lists the main menu in main/basis.html needs
     from access.c_access import access
     from eventers.event_counts import add_event_counts
+    from schools.image_counts import add_image_counts
     from streams.models import stream
     from tf_workers.models import school
     from tools.l_tools import djconf
@@ -239,7 +240,9 @@ class view_plugin(temp_plugin):
       'eventerlist' : access.filter_items(
         streams.filter(eve_mode_flag__gt = 0), 'E', request.user, 'R'
       ),
-      'schoollist' : access.filter_items(schools, 'S', request.user, 'R'),
+      'schoollist' : add_image_counts(
+        access.filter_items(schools, 'S', request.user, 'R')
+      ),
       'schoollist_write' : access.filter_items(schools, 'S', request.user, 'W'),
     })
     

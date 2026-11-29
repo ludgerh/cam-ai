@@ -22,6 +22,7 @@ from django.http import HttpResponse
 from streams.models import stream
 from access.c_access import access
 from eventers.event_counts import add_event_counts
+from schools.image_counts import add_image_counts
 from tf_workers.models import school
 from tools.l_tools import djconf
 
@@ -54,10 +55,10 @@ class health(LoginRequiredMixin, TemplateView):
         stream.objects.filter(active=True).filter(eve_mode_flag__gt=0), 'E', 
         self.request.user, 'R'
       ),
-      'schoollist' : access.filter_items(
+      'schoollist' : add_image_counts(access.filter_items(
         school.objects.filter(active=True), 'S', 
         self.request.user, 'R'
-      ),
+      )),
       'schoollist_write' : access.filter_items(
         school.objects.filter(active=True), 'S', 
         self.request.user, 'W'

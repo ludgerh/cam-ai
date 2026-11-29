@@ -22,7 +22,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 from asgiref.sync import async_to_sync
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from schools.c_schools import frame_path
 from schools import consumers
 from trainers.models import trainframe
@@ -127,3 +127,22 @@ class predictions_from_tfw_test(SimpleTestCase):
     # The request returns without predictions instead of waiting forever
     result = self.run_predictions(fake_tf_worker(answer = False), [1])
     self.assertIsNone(result[1])
+
+class image_counts_test(TestCase):
+
+  def make_frame(self, school_nr, deleted = False):
+    from django.utils import timezone
+    classes = {'c' + str(i) : 0 for i in range(10)}
+    trainframe.objects.create(school = school_nr, deleted = deleted,
+      made = timezone.now(), name = 'x.bmp', code = 'NE', checked = 1, **classes)
+
+  def test_counts(self):
+    from schools.image_counts import add_image_counts
+    self.make_frame(1)
+    self.make_frame(1)
+    self.make_frame(1, deleted = True)
+    self.make_frame(2)
+    schoollist = [SimpleNamespace(id = 1), SimpleNamespace(id = 2),
+      SimpleNamespace(id = 3)]
+    self.assertIs(add_image_counts(schoollist), schoollist)
+    self.assertEqual([item.all_images for item in schoollist], [2, 1, 0])

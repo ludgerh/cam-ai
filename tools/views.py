@@ -48,6 +48,7 @@ from eventers.models import evt_condition
 from users.models import userinfo
 from access.c_access import access
 from eventers.event_counts import add_event_counts
+from schools.image_counts import add_image_counts
 from access.models import access_control
 from tf_workers.models import school, worker
 from trainers.models import trainer, trainframe, trainframe_imex
@@ -97,10 +98,10 @@ class myTemplateView(LoginRequiredMixin, TemplateView):
         stream.objects.filter(active=True).filter(eve_mode_flag__gt=0), 'E', 
         self.request.user, 'R'
       ),
-      'schoollist' : access.filter_items(
+      'schoollist' : add_image_counts(access.filter_items(
         school.objects.filter(active=True), 'S', 
         self.request.user, 'R'
-      ),
+      )),
       'schoollist_write' : access.filter_items(
         school.objects.filter(active=True), 'S', 
         self.request.user, 'W'

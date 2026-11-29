@@ -21,6 +21,7 @@ from django.http import HttpResponse
 from django.contrib.auth.decorators import login_required
 from access.c_access import access
 from eventers.event_counts import add_event_counts
+from schools.image_counts import add_image_counts
 from streams.models import stream
 from tf_workers.models import school
 from tools.l_tools import djconf
@@ -45,10 +46,10 @@ def index(request, mode='C'):
       stream.objects.filter(active=True).filter(eve_mode_flag__gt=0, demo=False), 'E', 
       request.user, 'R'
     ),
-    'schoollist' : access.filter_items(
+    'schoollist' : add_image_counts(access.filter_items(
       school.objects.filter(active=True), 'S', 
       request.user, 'R'
-    ),
+    )),
     'schoollist_write' : access.filter_items(
       school.objects.filter(active=True), 'S', 
       request.user, 'W'
@@ -120,10 +121,10 @@ def landing(request, start=0):
     'pos_string' : pos_string,
     'pos_prev' : max(start - 1, 0),
     'pos_next' : min(start + 1, len(full_cam_list) - 1),
-    'schoollist' : access.filter_items(
+    'schoollist' : add_image_counts(access.filter_items(
       school.objects.filter(active=True), 'S', 
       request.user, 'R'
-    ),
+    )),
     'schoollist_write' : access.filter_items(
       school.objects.filter(active=True), 'S', 
       request.user, 'W'
