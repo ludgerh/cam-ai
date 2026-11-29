@@ -74,7 +74,9 @@ class school(models.Model):
   model_gamma = models.FloatField(default = 0.0)
   model_gamma_step = models.FloatField(default = 0.0)
   model_gamma_max = models.FloatField(default = 0.0)
-  model_finetuning = models.IntegerField(default = -2)
+  # > 0: train this many base model layers (capped at the model size) from the
+  # start, 10000 = all layers. -2: stages from the head to all layers
+  model_finetuning = models.IntegerField(default = 10000)
   l_rate_min = models.FloatField(default = 1e-7)
   l_rate_max = models.FloatField(default = 1e-4)
   l_rate_target = models.FloatField(default = 1e-6)
