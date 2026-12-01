@@ -361,26 +361,48 @@ class MyCallbackAugTest(SimpleTestCase):
   def test_raise_when_train_far_below_val(self):
     # Median of falling() is 0.65, ratio 0.65 / 2.0 = 0.33
     cb = self.callback(0.1, falling(), [2.0] * PATIENCE)
-    cb.stage_best_bce = 2.0
     self.assertTrue(cb.aug_raise_possible())
 
   def test_raise_with_flat_training_bce(self):
     # Only the levels count: a flat training BCE far below the val BCE
     # (school 42, FT 349: 0.0002 vs. 0.00115) must allow a raise
     cb = self.callback(0.0, [0.0002] * PATIENCE, [0.00115] * PATIENCE)
-    cb.stage_best_bce = 0.00108
     self.assertTrue(cb.aug_raise_possible())
 
   def test_no_raise_close_to_underfit(self):
     # Ratio 0.65: one more step would likely end above the val BCE
     cb = self.callback(0.1, falling(), [1.0] * PATIENCE)
-    cb.stage_best_bce = 1.0
     self.assertFalse(cb.aug_raise_possible())
 
   def test_no_raise_outside_main_phase(self):
     cb = self.callback(
       0.1, [0.0002] * PATIENCE, [0.00115] * PATIENCE, phase = PHASE_START)
-    cb.stage_best_bce = 0.00108
+    self.assertFalse(cb.aug_raise_possible())
+
+  def test_raise_close_to_best_errors_with_risen_val_bce(self):
+    # 1.1.0a, school 3: the val BCE had its minimum 0.0055 in epoch 2 and
+    # was about twice that at the end of the main phase, while the errors
+    # were close to their best. The val BCE minimum must not block a raise.
+    cb = self.callback(0.0, [0.0001] * PATIENCE, [0.0115] * PATIENCE)
+    cb.stage_errors = [190, 178, 166, 180, 184, 185, 181, 183, 186, 184]
+    cb.stage_best_errors = 166
+    self.assertTrue(cb.aug_raise_possible())
+
+  def test_no_raise_far_from_best_errors(self):
+    # Median 120 of the window, stage best 100: not close to the optimum
+    cb = self.callback(0.0, [0.0001] * PATIENCE, [0.01] * PATIENCE)
+    cb.stage_errors = [100] + [120] * PATIENCE
+    cb.stage_best_errors = 100
+    self.assertFalse(cb.aug_raise_possible())
+
+  def test_raise_with_error_slack_on_small_school(self):
+    # 4 best errors, median 6: 4 * 1.1 alone would block, the slack of
+    # two images allows the raise
+    cb = self.callback(0.0, [0.0001] * PATIENCE, [0.01] * PATIENCE)
+    cb.stage_errors = [4] + [6] * PATIENCE
+    cb.stage_best_errors = 4
+    self.assertTrue(cb.aug_raise_possible())
+    cb.stage_errors = [4] + [7] * PATIENCE
     self.assertFalse(cb.aug_raise_possible())
 
 @skipIf(plugin_missing, 'train_worker_gpu plugin not installed')
@@ -449,14 +471,14 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
 
   def test_no_raise_before_stage_end(self):
     cb = self.callback(0.4, falling(), [0.1] * PATIENCE)
-    cb.stage_best_bce = 0.1
     self.assertAlmostEqual(cb.main_phase_step(OVERFIT_POSITIVE), 0.4)
     self.assertEqual(cb.schedule.phase, PHASE_MAIN)
 
   def test_raise_at_stage_end_with_flat_training_bce(self):
     cb = self.callback(
       0.0, [0.0002] * PATIENCE, [0.00115] * PATIENCE, no_improve = PATIENCE)
-    cb.stage_best_bce = 0.00108
+    cb.stage_errors = [16] * PATIENCE
+    cb.stage_best_errors = 15
     self.assertAlmostEqual(
       cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.1)
     self.assertEqual(cb.schedule.phase, PHASE_MAIN)
@@ -522,7 +544,8 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb = self.callback()
     for _ in range(PATIENCE):
       cb.schedule.next_values(0.0002, 0.00115)
-    cb.stage_best_bce = 0.00100       # no further raise possible
+    cb.stage_errors = [20] * PATIENCE  # far from the best errors:
+    cb.stage_best_errors = 10          # no further raise possible
     cb.no_improve_count = PATIENCE
     cb.aug_trial_left = 1
     self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.0)
@@ -537,7 +560,8 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     for v in [0.00115, 0.00116, 0.00115, 0.00116, 0.00110, 0.00120,
         0.00112, 0.00120]:
       cb.schedule.next_values(0.0010, v)
-    cb.stage_best_bce = 0.00100
+    cb.stage_errors = [20] * PATIENCE
+    cb.stage_best_errors = 10
     self.assertTrue(cb.lr_lower_possible())
     cb.aug_trial_left = 3
     self.assertFalse(cb.lr_lower_possible())
@@ -547,7 +571,8 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     for v in [0.00115, 0.00116, 0.00115, 0.00116, 0.00110, 0.00120,
         0.00112, 0.00120]:
       cb.schedule.next_values(0.0010, v)
-    cb.stage_best_bce = 0.00100
+    cb.stage_errors = [20] * PATIENCE
+    cb.stage_best_errors = 10
     cb.current_lr = 1e-7
     self.assertFalse(cb.lr_lower_possible())
 
