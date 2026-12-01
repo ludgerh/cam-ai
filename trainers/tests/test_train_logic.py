@@ -385,24 +385,35 @@ class MyCallbackAugTest(SimpleTestCase):
     # were close to their best. The val BCE minimum must not block a raise.
     cb = self.callback(0.0, [0.0001] * PATIENCE, [0.0115] * PATIENCE)
     cb.stage_errors = [190, 178, 166, 180, 184, 185, 181, 183, 186, 184]
-    cb.stage_best_errors = 166
+    cb.stage_best_window_errors = 178
     self.assertTrue(cb.aug_raise_possible())
 
-  def test_no_raise_far_from_best_errors(self):
-    # Median 120 of the window, stage best 100: not close to the optimum
+  def test_no_raise_far_from_best_window(self):
+    # Window median 120, best window median of the stage 100: not close to
+    # the optimum
     cb = self.callback(0.0, [0.0001] * PATIENCE, [0.01] * PATIENCE)
-    cb.stage_errors = [100] + [120] * PATIENCE
-    cb.stage_best_errors = 100
+    cb.stage_errors = [100] * PATIENCE + [120] * PATIENCE
+    cb.stage_best_window_errors = 100
     self.assertFalse(cb.aug_raise_possible())
 
-  def test_raise_with_error_slack_on_small_school(self):
-    # 4 best errors, median 6: 4 * 1.1 alone would block, the slack of
-    # two images allows the raise
-    cb = self.callback(0.0, [0.0001] * PATIENCE, [0.01] * PATIENCE)
-    cb.stage_errors = [4] + [6] * PATIENCE
-    cb.stage_best_errors = 4
+  def test_lucky_epoch_does_not_block_raise(self):
+    # 1.1.0b, school 44: a single epoch with 12 errors between 43 and 45
+    # must not be the bar. The window (median 21) is close to the best
+    # window median of the stage (20.5), so the raise is possible.
+    cb = self.callback(0.0, [0.0001] * PATIENCE, [0.001] * PATIENCE)
+    cb.stage_errors = [43, 12, 45, 21, 19, 25, 17, 14, 20, 21, 28, 22]
+    cb.stage_best_errors = 12
+    cb.stage_best_window_errors = 20.5
     self.assertTrue(cb.aug_raise_possible())
-    cb.stage_errors = [4] + [7] * PATIENCE
+
+  def test_raise_with_error_slack_on_small_school(self):
+    # Best window median 4, median 6: 4 * 1.1 alone would block, the slack
+    # of two images allows the raise
+    cb = self.callback(0.0, [0.0001] * PATIENCE, [0.01] * PATIENCE)
+    cb.stage_errors = [6] * PATIENCE
+    cb.stage_best_window_errors = 4
+    self.assertTrue(cb.aug_raise_possible())
+    cb.stage_errors = [7] * PATIENCE
     self.assertFalse(cb.aug_raise_possible())
 
 @skipIf(plugin_missing, 'train_worker_gpu plugin not installed')
@@ -478,7 +489,7 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
     cb = self.callback(
       0.0, [0.0002] * PATIENCE, [0.00115] * PATIENCE, no_improve = PATIENCE)
     cb.stage_errors = [16] * PATIENCE
-    cb.stage_best_errors = 15
+    cb.stage_best_window_errors = 15
     self.assertAlmostEqual(
       cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.1)
     self.assertEqual(cb.schedule.phase, PHASE_MAIN)
@@ -544,8 +555,8 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb = self.callback()
     for _ in range(PATIENCE):
       cb.schedule.next_values(0.0002, 0.00115)
-    cb.stage_errors = [20] * PATIENCE  # far from the best errors:
-    cb.stage_best_errors = 10          # no further raise possible
+    cb.stage_errors = [20] * PATIENCE  # far from the best window:
+    cb.stage_best_window_errors = 10   # no further raise possible
     cb.no_improve_count = PATIENCE
     cb.aug_trial_left = 1
     self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.0)
@@ -561,7 +572,7 @@ class MyCallbackAugTrialTest(SimpleTestCase):
         0.00112, 0.00120]:
       cb.schedule.next_values(0.0010, v)
     cb.stage_errors = [20] * PATIENCE
-    cb.stage_best_errors = 10
+    cb.stage_best_window_errors = 10
     self.assertTrue(cb.lr_lower_possible())
     cb.aug_trial_left = 3
     self.assertFalse(cb.lr_lower_possible())
@@ -572,7 +583,7 @@ class MyCallbackAugTrialTest(SimpleTestCase):
         0.00112, 0.00120]:
       cb.schedule.next_values(0.0010, v)
     cb.stage_errors = [20] * PATIENCE
-    cb.stage_best_errors = 10
+    cb.stage_best_window_errors = 10
     cb.current_lr = 1e-7
     self.assertFalse(cb.lr_lower_possible())
 
@@ -580,9 +591,11 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb = self.callback()
     cb.aug_trial_left = 5
     cb.progress_errors = 16
+    cb.stage_best_window_errors = 16
     cb.start_stage(0.0)
     self.assertEqual(cb.aug_trial_left, 0)
     self.assertEqual(cb.progress_errors, float('inf'))
+    self.assertEqual(cb.stage_best_window_errors, float('inf'))
 
 @skipIf(plugin_missing, 'train_worker_gpu plugin not installed')
 class MyCallbackStartPhaseTest(SimpleTestCase):
