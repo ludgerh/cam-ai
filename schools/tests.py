@@ -16,6 +16,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 """
 
 import os
+import json
+import asyncio
 import numpy as np
 import cv2 as cv
 from tempfile import TemporaryDirectory
@@ -146,3 +148,59 @@ class image_counts_test(TestCase):
       SimpleNamespace(id = 3)]
     self.assertIs(add_image_counts(schoollist), schoollist)
     self.assertEqual([item.all_images for item in schoollist], [2, 1, 0])
+
+
+class checkall_deleteall_test(TestCase):
+
+  def make_frame(self, school_nr, **kwargs):
+    from django.utils import timezone
+    fields = {'c' + str(i) : 0 for i in range(10)}
+    fields.update(kwargs)
+    return(trainframe.objects.create(school = school_nr, made = timezone.now(),
+      name = 'x.bmp', code = 'NE', checked = 0, **fields))
+
+  def send_command(self, command, school_nr, ids):
+    consumer = consumers.schooldbutil()
+    user = SimpleNamespace(is_superuser = True, is_authenticated = True)
+    consumer.scope = {'user' : user}
+    consumer.user = user
+    sent = []
+    async def fake_send(data):
+      sent.append(json.loads(data))
+    consumer.send = fake_send
+    text_data = json.dumps({'tracker' : 1, 'data' : {
+      'command' : command, 'school' : school_nr, 'ids' : ids}})
+    async def no_op():
+      pass
+    with (
+      patch.object(consumers, 'aclose_old_connections', no_op),
+      patch.object(consumers, 'access', SimpleNamespace(check_async = (
+        lambda *args: asyncio.sleep(0, result = True)))),
+    ):
+      async_to_sync(consumer.receive)(text_data)
+    return(sent)
+
+  def test_checkall_ids(self):
+    # Ids out of order and tags changed after drawing: all listed frames are
+    # checked, the others and frames of other schools are not
+    frames = [self.make_frame(5) for i in range(4)]
+    other = self.make_frame(6)
+    frames[2].c3 = 1
+    frames[2].save()
+    ids = [frames[2].id, frames[0].id, other.id]
+    sent = self.send_command('checkall', 5, ids)
+    self.assertEqual(sent, [{'tracker' : 1, 'data' : 'OK'}])
+    checked = {item.id : item.checked for item in trainframe.objects.all()}
+    self.assertEqual(checked[frames[0].id], 1)
+    self.assertEqual(checked[frames[1].id], 0)
+    self.assertEqual(checked[frames[2].id], 1)
+    self.assertEqual(checked[frames[3].id], 0)
+    self.assertEqual(checked[other.id], 0)
+
+  def test_deleteall_ids(self):
+    frames = [self.make_frame(5) for i in range(3)]
+    sent = self.send_command('deleteall', 5, [frames[2].id, frames[0].id])
+    self.assertEqual(sent, [{'tracker' : 1, 'data' : 'OK'}])
+    deleted = {item.id : item.deleted for item in trainframe.objects.all()}
+    self.assertEqual(deleted,
+      {frames[0].id : True, frames[1].id : False, frames[2].id : True})

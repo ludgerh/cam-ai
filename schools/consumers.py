@@ -64,7 +64,6 @@ mydomain = safe_import('mydomain')
 logname = 'ws_schools'
 logger = getLogger(logname)
 log_ini(logger, logname)
-classes_list = get_taglist(1)
 datapath = djconf.getconfig('datapath', 'data/')
 schoolframespath = djconf.getconfig('schoolframespath', datapath + 'schoolframes/')
 recordingspath = djconf.getconfig('recordingspath', datapath + 'recordings/')
@@ -323,7 +322,8 @@ class schooldbutil(AsyncWebsocketConsumer):
             filterdict['c'+str(i)] = 0
         else:
           filterdict['c'+str(params['class'])] = 1
-        framelines = trainframe.objects.filter(**filterdict)
+        # Sorted by id: stable pages, and the page shows the frames in id order
+        framelines = trainframe.objects.filter(**filterdict).order_by('id')
         if params ['cbdifferences']:
           BATCH = 1000
           last_pk = 0
@@ -508,50 +508,21 @@ class schooldbutil(AsyncWebsocketConsumer):
 
       elif params['command'] == 'checkall':
         if await access.check_async('S', params['school'], self.user, 'W'):
-          filterdict = {'school' : params['school']}
-          if params['class'] == -2:
-            pass
-          elif params['class'] == -1:
-            for i in range(0,len(classes_list)):
-              filterdict['c'+str(i)] = 0
-          else:
-            filterdict['c'+str(params['class'])] = 1
-          filterdict['id__gte'] = params['min_id']
-          filterdict['id__lte'] = params['max_id']
-          framelines = trainframe.objects.filter(**filterdict)
-          #import pdb; pdb.set_trace()
-          await framelines.aupdate(checked=1)
+          # Exactly the frames shown on the page, also if their tags were
+          # changed after the page was drawn
+          await (trainframe.objects
+            .filter(school=params['school'], id__in=params['ids'])
+            .aupdate(checked=1))
           outlist['data'] = 'OK'
           logger.debug('--> ' + str(outlist))
           await self.send(json.dumps(outlist))
 
       elif params['command'] == 'deleteall':
         if await access.check_async('S', params['school'], self.user, 'W'):
-          filterdict = {'school' : params['school']}
-          if params['class'] == -2:
-            pass
-          elif params['class'] == -1:
-            for i in range(0,10):
-              filterdict['c'+str(i)] = 0
-          else:
-            filterdict['c'+str(params['class'])] = 1
-          filterdict['id__gte'] = params['min_id']
-          filterdict['id__lte'] = params['max_id']
-          if params['cbnot']:
-            if params['cbchecked']:
-              pass
-            else:
-              filterdict['checked'] = 0
-          else:
-            if params['cbchecked']:
-              filterdict['checked'] = 1
-            else:
-              filterdict = None
-          if filterdict is not None:
-            framelines = trainframe.objects.filter(**filterdict)
-            async for frameline in framelines:
-              frameline.deleted = True
-              await frameline.asave(update_fields=('deleted', ))
+          # Exactly the frames shown on the page
+          await (trainframe.objects
+            .filter(school=params['school'], id__in=params['ids'])
+            .aupdate(deleted=True))
           outlist['data'] = 'OK'
           logger.debug('--> ' + str(outlist))
           await self.send(json.dumps(outlist))
