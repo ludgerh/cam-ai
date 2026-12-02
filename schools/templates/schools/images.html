@@ -482,9 +482,7 @@ $(document).ready(function() {
           SchoolDButilSocket.sendandwait({
             'command' : 'checkall',
             'school' : {{ schoolnr }},
-            'class' : parseInt($('#selectclass').val()),
-            'min_id' : min_id,
-            'max_id' : max_id,
+            'ids' : frames.map((item) => item.id),
           })
           .then((result) => {
             if (result === 'OK') {
@@ -501,12 +499,7 @@ $(document).ready(function() {
           SchoolDButilSocket.sendandwait({
             'command' : 'deleteall',
             'school' : {{ schoolnr }},
-            'class' : parseInt($('#selectclass').val()),
-            'cbnot' : $('#cbnot').prop('checked'),
-            'cbchecked' : $('#cbchecked').prop('checked'),
-            'cbdifferences' : $('#cbdifferences').prop('checked'),
-            'min_id' : min_id,
-            'max_id' : max_id,
+            'ids' : frames.map((item) => item.id),
           })
           .then((result) => {
             if (result === 'OK') {
