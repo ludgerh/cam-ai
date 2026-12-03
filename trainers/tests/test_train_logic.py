@@ -577,6 +577,33 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb.aug_trial_left = 3
     self.assertFalse(cb.lr_lower_possible())
 
+  def test_lr_waits_while_raise_helps(self):
+    # Raise possible (training BCE far below val BCE, errors at the best
+    # window) and no augmentation change yet: augmentation goes first
+    cb = self.callback()
+    for v in [0.00115, 0.00116, 0.00115, 0.00116, 0.00110, 0.00120,
+        0.00112, 0.00120]:
+      cb.schedule.next_values(0.0001, v)
+    cb.stage_errors = [20] * PATIENCE
+    cb.stage_best_window_errors = 20
+    self.assertTrue(cb.aug_raise_possible())
+    self.assertFalse(cb.lr_lower_possible())
+
+  def test_lr_lowered_when_raise_did_not_help(self):
+    # 1.1.0c kept the LR as long as a raise was possible, which with the
+    # error criterion is nearly always. Once the last change did not
+    # improve the val BCE average, the LR must go down again.
+    cb = self.callback()
+    for v in [0.00115, 0.00116, 0.00115, 0.00116, 0.00110, 0.00120,
+        0.00112, 0.00120]:
+      cb.schedule.next_values(0.0001, v)
+    cb.stage_errors = [20] * PATIENCE
+    cb.stage_best_window_errors = 20
+    cb.ave_before_aug_change = 0.00110
+    self.assertTrue(cb.aug_raise_possible())
+    self.assertFalse(cb.aug_raise_wanted())
+    self.assertTrue(cb.lr_lower_possible())
+
   def test_no_lr_lowering_at_minimum(self):
     cb = self.callback()
     for v in [0.00115, 0.00116, 0.00115, 0.00116, 0.00110, 0.00120,
