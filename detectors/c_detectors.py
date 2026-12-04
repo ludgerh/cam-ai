@@ -165,7 +165,8 @@ class det_worker(mp_process):
       
       plugin_mod = load_plugin(self.plugin_path)
       self.plugin = plugin_mod.plugin()
-      self.logger.info(f'**** Detector #{self.id} running Plugin: {self.plugin.name}')
+      self.logger.info(f'**** Detector #{self.id} running Plugin:'
+        f' {self.plugin.name} V {self.plugin.version}')
       self.shared_mem = shared_mem(
         source_dict = self.plugin._SH_MEM_ITEMS, 
         shape=(self.dbline.cam_yres, self.dbline.cam_xres, 3),
