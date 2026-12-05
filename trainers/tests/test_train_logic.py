@@ -649,6 +649,45 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     self.assertIsNone(cb.aug_raise_lr)
 
 @skipIf(plugin_missing, 'train_worker_gpu plugin not installed')
+class MyCallbackFinalPhaseTest(SimpleTestCase):
+
+  def callback(self, lr, done):
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
+    model = MagicMock()
+    model.stop_training = False
+    cb.set_model(model)
+    cb.myschool.l_rate_min = 1e-7
+    cb.myschool.l_rate_target = 1e-6
+    cb.current_lr = lr
+    cb.no_improve_count = PATIENCE
+    for _ in range(PATIENCE):
+      cb.schedule.next_values(0.0002, 0.00115)
+    cb.schedule.set_phase(PHASE_FINAL, reset_history = False)
+    cb.schedule.final_done = MagicMock(return_value = done)
+    return(cb)
+
+  def test_stop_at_target(self):
+    cb = self.callback(1e-6, True)
+    self.assertAlmostEqual(cb.final_phase_step(True), 1e-6)
+    self.assertTrue(cb.model.stop_training)
+
+  def test_lower_lr_above_target(self):
+    # School 1 on eygelshoven (1.1.0d) stopped at 1e-4 after 54 epochs.
+    # Above the target the final phase lowers the LR instead of stopping.
+    cb = self.callback(1e-4, True)
+    self.assertAlmostEqual(cb.final_phase_step(True), 10.0 ** -4.5)
+    self.assertFalse(cb.model.stop_training)
+    self.assertEqual(cb.no_improve_count, 0)
+    self.assertEqual(cb.schedule.val_bce_history, [])
+    self.assertEqual(cb.schedule.phase, PHASE_FINAL)
+
+  def test_continue_while_not_done(self):
+    cb = self.callback(1e-4, False)
+    self.assertAlmostEqual(cb.final_phase_step(True), 1e-4)
+    self.assertFalse(cb.model.stop_training)
+    self.assertEqual(len(cb.schedule.val_bce_history), PATIENCE)
+
+@skipIf(plugin_missing, 'train_worker_gpu plugin not installed')
 class MyCallbackStartPhaseTest(SimpleTestCase):
 
   LOGS = {
