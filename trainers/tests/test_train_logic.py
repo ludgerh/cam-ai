@@ -444,9 +444,6 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
   def callback(self, aug, bce_list, val_bce_list, no_improve = 0):
     cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
     cb.set_model(MagicMock())
-    cb.myschool.l_rate_min = 1e-7
-    cb.myschool.l_rate_target = 1e-6
-    cb.current_lr = 1e-6               # at the target: stage end -> final
     cb.current_aug = aug
     cb.best_aug = aug
     cb.schedule = filled_schedule(bce_list, val_bce_list)
@@ -493,11 +490,33 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
       0.0, [0.0002] * PATIENCE, [0.00115] * PATIENCE, no_improve = PATIENCE)
     cb.stage_errors = [16] * PATIENCE
     cb.stage_best_window_errors = 15
+    cb.current_lr = 10.0 ** -4.5
     self.assertAlmostEqual(
       cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.1)
     self.assertEqual(cb.schedule.phase, PHASE_MAIN)
     self.assertEqual(cb.schedule.val_bce_history, [])
     self.assertEqual(cb.aug_trial_left, AUG_TRIAL_WINDOWS * PATIENCE)
+    self.assertAlmostEqual(cb.aug_raise_lr, 10.0 ** -4.5)
+
+  def test_one_raise_per_lr_level(self):
+    # School 44 (1.1.0e, run 2): four raises at 10^-4.5 in 130 epochs.
+    # After a raise at one LR level the next raise needs a lower LR.
+    cb = self.callback(0.1, [0.0002] * PATIENCE, [0.00115] * PATIENCE)
+    cb.stage_errors = [16] * PATIENCE
+    cb.stage_best_window_errors = 15
+    cb.current_lr = 10.0 ** -4.5
+    cb.aug_raise_lr = 10.0 ** -4.5
+    self.assertFalse(cb.aug_raise_possible())
+    self.assertFalse(cb.aug_raise_wanted())
+    cb.current_lr = 1e-5
+    self.assertTrue(cb.aug_raise_possible())
+
+  def test_lower_does_not_count_as_raise(self):
+    # Lowering the augmentation must not block a later raise at this LR
+    cb = self.callback(0.8, [0.2] * PATIENCE, [0.1] * PATIENCE)
+    cb.current_lr = 1e-5
+    self.assertAlmostEqual(cb.main_phase_step(OVERFIT_NEGATIVE), 0.4)
+    self.assertIsNone(cb.aug_raise_lr)
 
   def test_final_takes_augmentation_of_stage_best(self):
     # The final phase continues from the stage best weights and must use
@@ -517,22 +536,6 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
     cb.best_aug = 0.6
     self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.4)
     self.assertEqual(cb.schedule.phase, PHASE_FINAL)
-    self.assertIsNone(cb.pending_lr)
-
-  def test_no_final_above_lr_target(self):
-    # School 44 (1.1.0d, run 2): the stage ended at 10^-4.5 without a
-    # raise and the run finished there with 17 errors. Above the target
-    # the LR goes down one step instead, with a fresh window.
-    cb = self.callback(
-      0.0, [0.05] * PATIENCE, [0.1] * PATIENCE, no_improve = PATIENCE)
-    cb.current_lr = 10.0 ** -4.5
-    cb.stage_best_weights = ['weights']
-    self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.0)
-    self.assertEqual(cb.schedule.phase, PHASE_MAIN)
-    self.assertAlmostEqual(cb.pending_lr, 1e-5)
-    self.assertEqual(cb.no_improve_count, 0)
-    self.assertEqual(cb.schedule.val_bce_history, [])
-    cb.model.set_weights.assert_not_called()
 
 @skipIf(plugin_missing, 'train_worker_gpu plugin not installed')
 class MyCallbackAugTrialTest(SimpleTestCase):
@@ -541,7 +544,6 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
     cb.set_model(MagicMock())
     cb.myschool.l_rate_min = 1e-7
-    cb.myschool.l_rate_target = 1e-6
     cb.current_lr = 1e-6
     cb.current_aug = 0.0
     cb.best_aug = 0.0
@@ -639,10 +641,12 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb.aug_trial_left = 5
     cb.progress_errors = 16
     cb.stage_best_window_errors = 16
+    cb.aug_raise_lr = 1e-6
     cb.start_stage(0.0)
     self.assertEqual(cb.aug_trial_left, 0)
     self.assertEqual(cb.progress_errors, float('inf'))
     self.assertEqual(cb.stage_best_window_errors, float('inf'))
+    self.assertIsNone(cb.aug_raise_lr)
 
 @skipIf(plugin_missing, 'train_worker_gpu plugin not installed')
 class MyCallbackStartPhaseTest(SimpleTestCase):
