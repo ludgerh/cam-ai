@@ -744,6 +744,35 @@ class MyCallbackStartPhaseTest(SimpleTestCase):
     self.epoch_end(cb)
     self.assertEqual(cb.schedule.phase, PHASE_START)
 
+  def test_stalled_start_phase_goes_to_main(self):
+    # School 6 on eygelshoven (1.1.0g): the start phase lowered the LR to
+    # 1e-5 before the first augmentation raise. Instead of lowering the LR
+    # it now hands over to the main phase at the current LR.
+    cb = self.callback(1e-4)
+    for _ in range(PATIENCE - 1):
+      cb.schedule.next_values(0.0004, 0.0012)
+    cb.lr_lower_possible = MagicMock(return_value = True)
+    self.assertTrue(cb.start_phase_stalled())
+    self.epoch_end(cb)
+    self.assertEqual(cb.schedule.phase, PHASE_MAIN)
+    self.assertAlmostEqual(cb.current_lr, 1e-4)
+    self.assertEqual(len(cb.schedule.val_bce_history), PATIENCE)
+    self.assertEqual(cb.ave_before_aug_change, float('inf'))
+
+  def test_main_phase_still_lowers_lr(self):
+    cb = self.callback(1e-4)
+    cb.schedule.set_phase(PHASE_MAIN)
+    cb.lr_lower_possible = MagicMock(return_value = True)
+    self.assertFalse(cb.start_phase_stalled())
+    self.epoch_end(cb)
+    self.assertEqual(cb.schedule.phase, PHASE_MAIN)
+    self.assertAlmostEqual(cb.current_lr, 10.0 ** -4.5)
+
+  def test_start_phase_not_stalled(self):
+    cb = self.callback(1e-4)
+    cb.lr_lower_possible = MagicMock(return_value = False)
+    self.assertFalse(cb.start_phase_stalled())
+
 @skipIf(plugin_missing, 'train_worker_gpu plugin not installed')
 class MyCallbackLrRaiseTest(SimpleTestCase):
 
