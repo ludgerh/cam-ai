@@ -444,6 +444,8 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
   def callback(self, aug, bce_list, val_bce_list, no_improve = 0):
     cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
     cb.set_model(MagicMock())
+    cb.myschool.l_rate_min = 1e-7
+    cb.current_lr = 1e-4
     cb.current_aug = aug
     cb.best_aug = aug
     cb.schedule = filled_schedule(bce_list, val_bce_list)
@@ -610,6 +612,44 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb.stage_best_window_errors = 20
     self.assertTrue(cb.aug_raise_possible())
     self.assertFalse(cb.lr_lower_possible())
+
+  def test_raise_at_once_when_it_blocks_the_lr(self):
+    # School 2 on eygelshoven (1.1.0h): a wanted raise blocked the LR, but
+    # the raise waited for `patience` epochs without progress, which lucky
+    # new minima kept resetting (37 epochs at 1e-4). The raise comes at once.
+    cb = self.callback()
+    for v in [0.00115, 0.00116, 0.00115, 0.00116, 0.00110, 0.00120,
+        0.00112, 0.00120]:
+      cb.schedule.next_values(0.0001, v)
+    cb.stage_errors = [20] * PATIENCE
+    cb.stage_best_window_errors = 20
+    cb.no_improve_count = 0
+    self.assertTrue(cb.aug_raise_due())
+    self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.1)
+    self.assertEqual(cb.schedule.phase, PHASE_MAIN)
+    self.assertAlmostEqual(cb.aug_raise_lr, 1e-6)
+    self.assertEqual(cb.aug_trial_left, AUG_TRIAL_WINDOWS * PATIENCE)
+
+  def test_no_early_raise_while_improving(self):
+    # Progress in the window: neither a raise nor a lower LR is due
+    cb = self.callback()
+    for v in falling():
+      cb.schedule.next_values(0.0001, v)
+    cb.stage_errors = [20] * PATIENCE
+    cb.stage_best_window_errors = 20
+    self.assertFalse(cb.aug_raise_due())
+    self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.0)
+
+  def test_no_early_raise_when_raise_did_not_help(self):
+    cb = self.callback()
+    for v in [0.00115, 0.00116, 0.00115, 0.00116, 0.00110, 0.00120,
+        0.00112, 0.00120]:
+      cb.schedule.next_values(0.0001, v)
+    cb.stage_errors = [20] * PATIENCE
+    cb.stage_best_window_errors = 20
+    cb.ave_before_aug_change = 0.00110
+    self.assertFalse(cb.aug_raise_due())
+    self.assertTrue(cb.lr_lower_possible())
 
   def test_lr_lowered_when_raise_did_not_help(self):
     # 1.1.0c kept the LR as long as a raise was possible, which with the
