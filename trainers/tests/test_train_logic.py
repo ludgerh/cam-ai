@@ -846,3 +846,11 @@ class MyCallbackLrRaiseTest(SimpleTestCase):
 
   def test_raise_below_max(self):
     self.assertTrue(self.callback(1e-7, 1e-6).lr_raise_possible())
+
+  def test_no_raise_in_final_phase(self):
+    # School 25 (1.1.0i, run 3): the LR went back and forth between 10^-6
+    # and 10^-6.5 in the final phase, 133 final epochs without progress
+    cb = self.callback(10.0 ** -6.5, 1e-4)
+    cb.schedule.set_phase(PHASE_FINAL)
+    cb.schedule.count_since_reset = PATIENCE * 2
+    self.assertFalse(cb.lr_raise_possible())
