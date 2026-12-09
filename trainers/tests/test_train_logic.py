@@ -478,6 +478,7 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
   def test_no_lower_if_last_change_did_not_help(self):
     cb = self.callback(0.8, [0.2] * PATIENCE, [0.1] * PATIENCE)
     cb.ave_before_aug_change = 0.1
+    cb.errors_before_aug_change = cb.recent_stage_errors()
     self.assertAlmostEqual(cb.main_phase_step(OVERFIT_NEGATIVE), 0.8)
     self.assertEqual(cb.schedule.phase, PHASE_MAIN)
     self.assertEqual(len(cb.schedule.val_bce_history), PATIENCE)
@@ -648,6 +649,7 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb.stage_errors = [20] * PATIENCE
     cb.stage_best_window_errors = 20
     cb.ave_before_aug_change = 0.00110
+    cb.errors_before_aug_change = 20
     self.assertFalse(cb.aug_raise_due())
     self.assertTrue(cb.lr_lower_possible())
 
@@ -662,9 +664,57 @@ class MyCallbackAugTrialTest(SimpleTestCase):
     cb.stage_errors = [20] * PATIENCE
     cb.stage_best_window_errors = 20
     cb.ave_before_aug_change = 0.00110
+    cb.errors_before_aug_change = 20
     self.assertTrue(cb.aug_raise_possible())
     self.assertFalse(cb.aug_raise_wanted())
     self.assertTrue(cb.lr_lower_possible())
+
+  def test_raise_helped_by_errors_despite_rising_val_bce(self):
+    # eygelshoven, 1.1.0h .. 1.2.0: while overfitting the val BCE rose
+    # (school 1: 0.044 -> 0.066) and the errors fell (3964 -> 3284). Judged
+    # by the val BCE no raise ever helped and the augmentation stayed 0.1.
+    cb = self.callback()
+    for v in [0.00115, 0.00116, 0.00115, 0.00116, 0.00110, 0.00120,
+        0.00112, 0.00120]:
+      cb.schedule.next_values(0.0001, v)
+    cb.stage_errors = [18] * PATIENCE
+    cb.stage_best_window_errors = 18
+    cb.ave_before_aug_change = 0.00090
+    cb.errors_before_aug_change = 20
+    self.assertTrue(cb.aug_change_helped())
+    self.assertTrue(cb.aug_raise_wanted())
+    self.assertFalse(cb.lr_lower_possible())
+
+  def test_raise_did_not_help_with_more_errors(self):
+    # More errors than before the change: a lower val BCE does not count
+    cb = self.callback()
+    cb.stage_errors = [22] * PATIENCE
+    cb.ave_before_aug_change = 0.00200
+    cb.errors_before_aug_change = 20
+    self.assertFalse(cb.aug_change_helped())
+
+  def test_val_bce_breaks_tie_of_errors(self):
+    cb = self.callback()
+    for _ in range(PATIENCE):
+      cb.schedule.next_values(0.0001, 0.00115)
+    cb.stage_errors = [20] * PATIENCE
+    cb.errors_before_aug_change = 20
+    cb.ave_before_aug_change = 0.00200
+    self.assertTrue(cb.aug_change_helped())
+    cb.ave_before_aug_change = 0.00110
+    self.assertFalse(cb.aug_change_helped())
+
+  def test_aug_change_stores_errors(self):
+    cb = self.callback()
+    for _ in range(PATIENCE):
+      cb.schedule.next_values(0.0002, 0.00115)
+    cb.no_improve_count = PATIENCE
+    cb.stage_errors = [16] * PATIENCE
+    cb.stage_best_window_errors = 15
+    self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.1)
+    self.assertEqual(cb.errors_before_aug_change, 16)
+    cb.start_stage(0.0)
+    self.assertEqual(cb.errors_before_aug_change, float('inf'))
 
   def test_no_lr_lowering_at_minimum(self):
     cb = self.callback()
