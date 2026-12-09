@@ -798,6 +798,17 @@ class MyCallbackStartPhaseTest(SimpleTestCase):
         patch(module + 'remove')):
       cb.on_epoch_end(0, logs = self.LOGS)
 
+  def test_best_logs_kept_for_the_fit(self):
+    # The fit is finished with the metrics of the best epoch
+    cb = self.callback(10.0 ** -5.5)
+    for _ in range(2):
+      self.epoch_end(cb)
+    self.assertIsNone(cb.best_logs)
+    self.epoch_end(cb)
+    self.assertEqual(cb.nr_to_save, 3)
+    self.assertEqual(cb.best_logs, self.LOGS)
+    self.assertIsNot(cb.best_logs, self.LOGS)
+
   def test_at_target(self):
     # quantize_lr() gives 10^-6 with a rounding error
     self.assertTrue(self.callback(quantize_lr(1e-6)).start_phase_at_target())
