@@ -218,14 +218,12 @@ class TrainScheduleTest(SimpleTestCase):
     flat = [0.5] * PATIENCE
     self.assertFalse(filled_schedule(flat, flat).check_range())
 
-  def test_average_and_min(self):
+  def test_average(self):
     s = train_schedule(patience = PATIENCE)
     self.assertEqual(s.check_average(), 0.0)
-    self.assertEqual(s.check_min(), float('inf'))
     s.next_values(0.5, 0.4)
     s.next_values(0.5, 0.2)
     self.assertAlmostEqual(s.check_average(), 0.3)
-    self.assertAlmostEqual(s.check_min(), 0.2)
 
   def test_set_phase_resets_history(self):
     s = filled_schedule(falling(), falling())
@@ -270,7 +268,7 @@ class MyCallbackStageTest(SimpleTestCase):
     # The fit record is filled from the epoch of the global best. A stage
     # without a new best must not lose it (fit was saved with epochs = 0
     # and the metrics of the last epoch).
-    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = 12)
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), patience = 12)
     self.assertEqual(cb.nr_to_save, 0)
     cb.nr_to_save = 266
     cb.best_name = 'model_temp_266.keras'
@@ -282,7 +280,7 @@ class MyCallbackStageTest(SimpleTestCase):
 class MyCallbackStageBestTest(SimpleTestCase):
 
   def callback(self):
-    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), patience = PATIENCE)
     cb.set_model(MagicMock())
     cb.current_gamma = 0.0
     return(cb)
@@ -327,7 +325,7 @@ class MyCallbackStageBestTest(SimpleTestCase):
 class MyCallbackAugTest(SimpleTestCase):
 
   def callback(self, aug, bce_list, val_bce_list, phase = PHASE_MAIN):
-    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), patience = PATIENCE)
     cb.current_aug = aug
     cb.schedule = filled_schedule(bce_list, val_bce_list)
     cb.schedule.set_phase(phase, reset_history = False)
@@ -423,16 +421,14 @@ class MyCallbackAugCarryOverTest(SimpleTestCase):
     # The start value from the school only applies to the first stage,
     # later stages continue with the augmentation the last one ended with
     myschool = MagicMock(model_image_augmentation = 0.6, model_gamma = 0.0)
-    cb = MyCallback(MagicMock(), MagicMock(), myschool, 0, patience = PATIENCE)
+    cb = MyCallback(MagicMock(), MagicMock(), myschool, patience = PATIENCE)
     model = MagicMock()
     cb.set_model(model)
     cb.set_params({'steps' : 10})
     cb.on_epoch_begin(0)
     self.assertAlmostEqual(cb.current_aug, 0.6)
-    self.assertAlmostEqual(cb.best_aug, 0.6)
     cb.current_aug = 0.4
     cb.start_stage(0.0)
-    self.assertAlmostEqual(cb.best_aug, 0.4)
     cb.on_epoch_begin(1)
     self.assertAlmostEqual(cb.current_aug, 0.4)
     aug_layer = model.get_layer.return_value
@@ -442,12 +438,11 @@ class MyCallbackAugCarryOverTest(SimpleTestCase):
 class MyCallbackMainPhaseTest(SimpleTestCase):
 
   def callback(self, aug, bce_list, val_bce_list, no_improve = 0):
-    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), patience = PATIENCE)
     cb.set_model(MagicMock())
     cb.myschool.l_rate_min = 1e-7
     cb.current_lr = 1e-4
     cb.current_aug = aug
-    cb.best_aug = aug
     cb.schedule = filled_schedule(bce_list, val_bce_list)
     cb.schedule.set_phase(PHASE_MAIN, reset_history = False)
     cb.no_improve_count = no_improve
@@ -523,10 +518,9 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
 
   def test_final_takes_augmentation_of_stage_best(self):
     # The final phase continues from the stage best weights and must use
-    # the augmentation they were trained with, not that of the global best
+    # the augmentation they were trained with
     cb = self.callback(
       0.4, [0.05] * PATIENCE, [0.1] * PATIENCE, no_improve = PATIENCE)
-    cb.best_aug = 0.6
     cb.stage_best_weights = ['weights']
     cb.stage_best_aug = 0.5
     self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.5)
@@ -536,7 +530,6 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
   def test_final_without_stage_best_keeps_augmentation(self):
     cb = self.callback(
       0.4, [0.05] * PATIENCE, [0.1] * PATIENCE, no_improve = PATIENCE)
-    cb.best_aug = 0.6
     self.assertAlmostEqual(cb.main_phase_step(OVERFIT_BOTH_FALLING), 0.4)
     self.assertEqual(cb.schedule.phase, PHASE_FINAL)
 
@@ -544,12 +537,11 @@ class MyCallbackMainPhaseTest(SimpleTestCase):
 class MyCallbackAugTrialTest(SimpleTestCase):
 
   def callback(self):
-    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), patience = PATIENCE)
     cb.set_model(MagicMock())
     cb.myschool.l_rate_min = 1e-7
     cb.current_lr = 1e-6
     cb.current_aug = 0.0
-    cb.best_aug = 0.0
     cb.schedule.set_phase(PHASE_MAIN)
     return(cb)
 
@@ -742,7 +734,7 @@ class MyCallbackAugTrialTest(SimpleTestCase):
 class MyCallbackFinalPhaseTest(SimpleTestCase):
 
   def callback(self, lr, done):
-    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), patience = PATIENCE)
     model = MagicMock()
     model.stop_training = False
     cb.set_model(model)
@@ -788,7 +780,7 @@ class MyCallbackStartPhaseTest(SimpleTestCase):
   }
 
   def callback(self, lr):
-    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), patience = PATIENCE)
     cb.set_model(MagicMock())
     cb.myschool.l_rate_min = 1e-7
     cb.myschool.l_rate_target = 1e-6
@@ -867,7 +859,7 @@ class MyCallbackStartPhaseTest(SimpleTestCase):
 class MyCallbackLrRaiseTest(SimpleTestCase):
 
   def callback(self, lr, lr_max):
-    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), 0, patience = PATIENCE)
+    cb = MyCallback(MagicMock(), MagicMock(), MagicMock(), patience = PATIENCE)
     cb.set_model(MagicMock())
     cb.myschool.l_rate_min = 1e-7
     cb.myschool.l_rate_max = lr_max
