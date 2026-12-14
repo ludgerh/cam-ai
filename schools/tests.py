@@ -204,3 +204,85 @@ class checkall_deleteall_test(TestCase):
     deleted = {item.id : item.deleted for item in trainframe.objects.all()}
     self.assertEqual(deleted,
       {frames[0].id : True, frames[1].id : False, frames[2].id : True})
+
+class getbmp_token_test(TestCase):
+  """Frame links without login, as sent by alarm plugins and alarm mails."""
+
+  def setUp(self):
+    from datetime import timedelta
+    from django.contrib.auth.models import User
+    from django.utils import timezone
+    from streams.models import stream
+    from eventers.models import event, event_frame
+    from tools.tokens import maketoken
+    self.timedelta = timedelta
+    self.timezone = timezone
+    self.tempdir = TemporaryDirectory()
+    user = User.objects.create(username = 'tester')
+    mystream = stream.objects.create(name = 'one', creator = user)
+    self.event = event.objects.create(camera = mystream)
+    self.frame = event_frame.objects.create(event = self.event, name = 'img.bmp')
+    image = np.zeros((10, 20, 3), np.uint8)
+    with open(os.path.join(self.tempdir.name, 'img.bmp'), 'wb') as f:
+      f.write(cv.imencode('.bmp', image)[1].tobytes())
+    self.maketoken = maketoken
+    # getbmp() closes the connection, which would break the test transaction
+    self.patches = [
+      patch('schools.views.connection'),
+      patch('schools.views.schoolframespath', self.tempdir.name + '/'),
+    ]
+    for item in self.patches:
+      item.start()
+
+  def tearDown(self):
+    for item in self.patches:
+      item.stop()
+    self.tempdir.cleanup()
+
+  def make_token(self, cat, age_days = 0):
+    from tools.models import token
+    mytoken = self.maketoken(cat, self.event.id)
+    token.objects.filter(id = mytoken[0]).update(
+      made = self.timezone.now() - self.timedelta(days = age_days))
+    return(mytoken)
+
+  def get(self, mytoken, framenr = None):
+    from django.contrib.auth.models import AnonymousUser
+    from django.test import RequestFactory
+    from schools.views import getbmp
+    request = RequestFactory().get('/')
+    request.user = AnonymousUser()
+    framenr = self.frame.id if framenr is None else framenr
+    return(getbmp(request, 0, framenr, 2, 0, 0, 0, mytoken[0], mytoken[1]))
+
+  def test_valid_evt_token(self):
+    response = self.get(self.make_token('EVT', 29))
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response['Content-Type'], 'image/bmp')
+
+  def test_expired_evt_token(self):
+    self.assertEqual(self.get(self.make_token('EVT', 31)).status_code, 410)
+
+  def test_evr_token_does_not_expire(self):
+    # Links in alarm mails keep working
+    self.assertEqual(self.get(self.make_token('EVR', 400)).status_code, 200)
+
+  def test_wrong_password(self):
+    mytoken = self.make_token('EVT')
+    self.assertEqual(self.get((mytoken[0], 'wrong')).status_code, 403)
+
+  def test_token_of_other_event(self):
+    from eventers.models import event
+    from tools.tokens import maketoken
+    other = event.objects.create(camera = self.event.camera)
+    self.assertEqual(self.get(maketoken('EVT', other.id)).status_code, 403)
+
+  def test_deleted_frame(self):
+    mytoken = self.make_token('EVT')
+    self.frame.delete()
+    self.assertEqual(self.get(mytoken).status_code, 410)
+    self.assertEqual(self.get((mytoken[0], 'wrong')).status_code, 403)
+
+  def test_missing_file(self):
+    os.remove(os.path.join(self.tempdir.name, 'img.bmp'))
+    self.assertEqual(self.get(self.make_token('EVT')).status_code, 410)

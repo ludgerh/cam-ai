@@ -1,5 +1,6 @@
+# tools/tokens.py
 """
-Copyright (C) 2024 by the CAM-AI team, info@cam-ai.de
+Copyright (C) 2024-2026 by the CAM-AI team, info@cam-ai.de
 More information and complete source: https://github.com/ludgerh/cam-ai
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -35,7 +36,6 @@ def maketoken(cat, idx, info='...'):
   return(result)
 
 async def maketoken_async(cat, idx, info='...'):
-  print(cat, idx, info, '#####')
   password = ''.join(choice(ascii_letters) for i in range(20))
   mytoken = token(
     passwd = password,
@@ -48,24 +48,30 @@ async def maketoken_async(cat, idx, info='...'):
   result = (mytoken.id, password)
   return(result)
 
-def checktoken(mytoken, cat=None, idx=None, timeout=None, maxcount=None):
+def tokenstate(mytoken, cat=None, idx=None, timeout=None, maxcount=None):
+  """
+  Checks a token like checktoken(), but tells an expired token from an
+  invalid one. Returns 'ok', 'expired' or 'invalid'.
+  """
   try:
     tokenline = token.objects.get(id = mytoken[0])
   except token.DoesNotExist:
-    return(False)
+    return('invalid')
   if not tokenline.valid:
-    return(False)
+    return('invalid')
   elif tokenline.passwd != mytoken[1]:
-    return(False)
+    return('invalid')
   elif cat and tokenline.cat != cat:
-    return(False)
+    return('invalid')
   elif idx and tokenline.idx != idx:
-    return(False)
+    return('invalid')
   elif timeout and ((timezone.now() - tokenline.made).total_seconds() > timeout):
-    return(False)
+    return('expired')
   elif maxcount and (tokenline.count >= maxcount):
-    return(False)
+    return('invalid')
   tokenline.count += 1
   tokenline.save(update_fields = ['count', ])
-  return(True)
+  return('ok')
 
+def checktoken(mytoken, cat=None, idx=None, timeout=None, maxcount=None):
+  return(tokenstate(mytoken, cat, idx, timeout, maxcount) == 'ok')

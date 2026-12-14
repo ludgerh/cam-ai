@@ -35,7 +35,7 @@ from django.db import connection
 from access.c_access import access
 from tools.l_tools import djconf
 from tools.c_tools import c_convert
-from tools.tokens import checktoken
+from tools.tokens import checktoken, tokenstate
 from tools.l_crypt import l_crypt
 from streams.models import stream
 from tf_workers.models import school
@@ -56,6 +56,8 @@ _CACHE_TTL = 60.0
 os.makedirs('temp/upload', exist_ok=True)
 os.makedirs('temp/unpack', exist_ok=True)
 _getbmp_sem = threading.BoundedSemaphore(8)
+# Validity of frame links with an 'EVT' token
+evt_token_validity = 30 * 24 * 3600
 
 def limit_concurrency(sem, timeout = 15.0):
   def deco(func):
@@ -167,16 +169,34 @@ def imexport(request, schoolnr):
   else:
     return render(request, 'schools/imexport.html', context)
 
+def event_token_state(mytoken, event_id):
+  """
+  Token of a frame link without login. 'EVR' (alarm mails) does not expire,
+  'EVT' (notification interfaces of alarm plugins) expires after
+  evt_token_validity. Returns 'ok', 'expired' or 'invalid'.
+  """
+  if checktoken(mytoken, 'EVR', event_id):
+    return('ok')
+  return(tokenstate(mytoken, 'EVT', event_id, timeout = evt_token_validity))
+
 #mode == 0: Classroom Dir, mode == 1: Model Dir
-#mode == 2: Archive Image, mode == 3: Archive video 
+#mode == 2: Archive Image, mode == 3: Archive video
 @cache_control(private = True, max_age = 86400)
 @limit_concurrency(_getbmp_sem)
 def getbmp(request, mode, framenr, outtype, xycontained, x, y, 
     tokennr=None, token=None): 
   global crypter_dict
   if mode == 0:
-    event_frame_line = event_frame.objects.select_related(
-      'event__camera').get(id = framenr)
+    event_frame_line = (event_frame.objects.select_related('event__camera')
+      .filter(id = framenr).first())
+    if event_frame_line is None:
+      if request.user.id is None:
+        # The event id is gone with the frame, check the token without it
+        if (tokennr and token
+            and event_token_state((tokennr, token), None) != 'invalid'):
+          return(HttpResponse('Gone', status = 410))
+        return(HttpResponse('No Access', status = 403))
+      return(HttpResponse('Not Found', status = 404))
     crypt = event_frame_line.encrypted
     filepath = schoolframespath + event_frame_line.name
     stream_nr = event_frame_line.event.camera.id
@@ -213,7 +233,10 @@ def getbmp(request, mode, framenr, outtype, xycontained, x, y,
   if request.user.id is None:
     if mode == 0:
       if (tokennr and token):
-        go_on = checktoken((tokennr, token), 'EVR', event_frame_line.event_id)
+        state = event_token_state((tokennr, token), event_frame_line.event_id)
+        if state == 'expired':
+          return(HttpResponse('Gone', status = 410))
+        go_on = (state == 'ok')
       else:
         go_on = False
     else:
@@ -233,12 +256,17 @@ def getbmp(request, mode, framenr, outtype, xycontained, x, y,
     else:
       go_on = (request.user in userset)
   if not go_on:
-    return(HttpResponse('No Access'))
+    return(HttpResponse('No Access', status = 403))
   # All DB work is done - release the connection slot before the
   # expensive file IO and image conversion:
   connection.close()
-  with open(filepath, "rb") as f:
-    image_data = f.read()
+  try:
+    with open(filepath, "rb") as f:
+      image_data = f.read()
+  except FileNotFoundError:
+    if mode == 0:
+      return(HttpResponse('Gone', status = 410))
+    return(HttpResponse('Not Found', status = 404))
   if crypt: 
     myframe = c_convert(image_data, typein=2, typeout=outtype, xycontained=xycontained, 
       xout=x, yout=y, incrypt=crypter_dict[stream_nr]) 
