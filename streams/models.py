@@ -1,3 +1,4 @@
+# streams/models.py
 """
 Copyright (C) 2024-2026 by the CAM-AI team, info@cam-ai.de
 More information and complete source: https://github.com/ludgerh/cam-ai
@@ -96,6 +97,8 @@ class stream(models.Model):
   eve_shrink_factor = models.FloatField('shrink factor', default=0.2) # 0.0 -> No Shrinking 1.0 50%
   eve_sync_factor = models.FloatField('sync factor', default=0.0) # in seconds
   eve_alarm_email = models.CharField('alarm email', max_length=255, default='')
+  # Alarm plugins mark their notifications as test instead of alarm
+  eve_alarm_test = models.BooleanField('alarm test', default=False)
   eve_event_time_gap = models.IntegerField('new event gap', default=60)
   eve_margin = models.IntegerField('frame margin', default=20)
   eve_school = models.ForeignKey(school, on_delete=models.SET_DEFAULT, default=1)
