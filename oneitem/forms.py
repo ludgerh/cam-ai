@@ -1,3 +1,4 @@
+# oneitem/forms.py
 """
 Copyright (C) 2024-2026 by the CAM-AI team, info@cam-ai.de
 More information and complete source: https://github.com/ludgerh/cam-ai
@@ -77,6 +78,7 @@ class EventerForm(forms.ModelForm):
       'eve_sync_factor',
       'eve_school', 
       'eve_alarm_email',
+      'eve_alarm_test',
     )
     widgets = {
       'eve_fpslimit' : forms.NumberInput(attrs={'size': 10, 'min' : 0, 'max' : 100, 'step' : 0.1}), 
@@ -90,4 +92,5 @@ class EventerForm(forms.ModelForm):
   def __init__(self, *args, **kwargs):
     super(EventerForm, self).__init__(*args, **kwargs)
     self.fields['eve_alarm_email'].required = False
+    self.fields['eve_alarm_test'].required = False
 

@@ -251,6 +251,9 @@ class eve_worker(mp_process):
             self.vid_deque.clear()
         elif (received[0] == 'set_alarm_email'):
           self.email_address = received[1]
+        elif (received[0] == 'set_alarm_test'):
+          # The alarm plugin reads it from the same dbline object
+          self.dbline.eve_alarm_test = received[1]
         elif (received[0] == 'new_condition'):
           self.cond_dict[received[1]].append(received[2])
           await self.set_cam_counts()
