@@ -1,2 +1,2 @@
 # camai/version.py
-version = '2.3.3a'
+version = '2.4.0'
