@@ -252,24 +252,34 @@ class train_once_remote():
       self.ws.send(json.dumps(outdict), opcode=1)
       self.ws.recv()
       count = len(datalist)
-      start = 0
-      step = 25
-      for i in range(start, len(datalist), step):
+      # Daphne drops websocket messages above 1 MB. With large models
+      # (efficientnetv2-s/m/l) 25 frames can exceed that, so the zip is
+      # limited by size as well
+      max_files = 25
+      max_zip_size = 800000
+      pos = 0
+      while pos < len(datalist):
         outdict = {
           'code' : 'set_counter',
           'value' : count,
         }
         self.ws.send(json.dumps(outdict), opcode=1)
         self.ws.recv()
-        sublist = datalist[i:i+step]
-        zip_buffer = io.BytesIO()   
+        zip_buffer = io.BytesIO()
         with ZipFile(zip_buffer, 'a', ZIP_DEFLATED) as zip_file:
-          for item in sublist:
+          files_in_zip = 0
+          while pos < len(datalist) and files_in_zip < max_files:
+            item = datalist[pos]
             imagedata = cv.imread(self.myschool.dir + 'frames/' + item)
-            if (imagedata.shape[1] > model_in_dims[0] 
+            if (imagedata.shape[1] > model_in_dims[0]
                 or imagedata.shape[0] > model_in_dims[1]):
               imagedata = cv.resize(imagedata, model_in_dims)
             imagedata = cv.imencode('.jpg', imagedata)[1].tobytes()
+            if (files_in_zip
+                and zip_buffer.tell() + len(imagedata) > max_zip_size):
+              break # The frame goes into the next zip
+            pos += 1
+            files_in_zip += 1
             zip_file.writestr(item, io.BytesIO(imagedata).getvalue())
             jsondata = json.dumps(localdict[item]).encode()
             zip_file.writestr(item + '.json', io.BytesIO(jsondata).getvalue())
