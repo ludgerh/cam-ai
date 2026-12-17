@@ -435,7 +435,12 @@ class schooldbutil(AsyncWebsocketConsumer):
 
       elif params['command'] == 'getevents':
         lines = []
-        async for line in self.eventpage.page(params['page_nr']).object_list:
+        object_list = self.eventpage.page(params['page_nr']).object_list
+        # Chunked by the client: Daphne drops messages larger than 1 MB
+        if 'count' in params:
+          start = params.get('start', 0)
+          object_list = object_list[start:start + params['count']]
+        async for line in object_list:
           lines.append({
             'id' : line.id, 
             'p_string' : line.p_string, 
