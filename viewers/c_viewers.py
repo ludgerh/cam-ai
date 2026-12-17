@@ -125,19 +125,25 @@ class c_viewer():
           to = 3 #jpg
         else:
           to = 2 #bmp  
-        while True: 
+        while True:
           new_frame = c_convert(
-            frame, 
-            typein = 1, 
-            typeout = to, 
-            xout = client['outx'], 
+            frame,
+            typein = 1,
+            typeout = to,
+            xout = client['outx'],
             quality = self.jpeg_quality,
-          ) 
-          if len(new_frame) <= MAX_WS_PAYLOAD or self.jpeg_quality <= 30:
-            frame = new_frame
+          )
+          if len(new_frame) <= MAX_WS_PAYLOAD:
             break
+          if to == 2:
+            # A large BMP goes as JPEG, the browser detects the type itself.
+            # The JPEG quality is not touched, it does not affect the BMP size.
+            to = 3
+          elif self.jpeg_quality > 30:
+            self.jpeg_quality -= 10
           else:
-            self.jpeg_quality -= 10 
+            break
+        frame = new_frame
         if not startup_redis.get_running() or streams_redis.get_killing_stream(self.id):  
           return()  
         indicator = struct.pack(
