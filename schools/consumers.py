@@ -125,9 +125,11 @@ class schooldbutil(AsyncWebsocketConsumer):
     return(list(self.eventpage.get_elided_page_range(page_nr)))
     
   @database_sync_to_async  
-  def gettrainobjectlist(self, page_nr):
+  def gettrainobjectlist(self, page_nr, start=0, count=None):
     page = self.trainpage.get_page(page_nr)
-    return list(page.object_list) 
+    if count is None:
+      return(list(page.object_list))
+    return(list(page.object_list[start:start + count]))
 
   async def connect(self):
     try:
@@ -323,7 +325,8 @@ class schooldbutil(AsyncWebsocketConsumer):
         else:
           filterdict['c'+str(params['class'])] = 1
         # Sorted by id: stable pages, and the page shows the frames in id order
-        framelines = trainframe.objects.filter(**filterdict).order_by('id')
+        framelines = (trainframe.objects.filter(**filterdict)
+          .select_related('made_by').order_by('id'))
         if params ['cbdifferences']:
           BATCH = 1000
           last_pk = 0
@@ -405,7 +408,12 @@ class schooldbutil(AsyncWebsocketConsumer):
 
       elif params['command'] == 'gettrainimages':
         lines = []
-        for line in await self.gettrainobjectlist(params['page_nr']):
+        # Chunked by the client: Daphne drops messages larger than 1 MB
+        for line in await self.gettrainobjectlist(
+          params['page_nr'], 
+          params.get('start', 0), 
+          params.get('count'),
+        ):
           made_by_nr = await database_sync_to_async(
             lambda: line.made_by)()
           if made_by_nr is None:
