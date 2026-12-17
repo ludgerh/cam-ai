@@ -906,10 +906,10 @@ class cam_worker(mp_process):
       if source_string[:4].upper() == 'RTSP':
         generalparams += ['-rtsp_transport', 'tcp']
         # Socket I/O timeout for RTSP (microseconds)
-        generalparams += ["-timeout", "30000000"]   # 10s
+        generalparams += ['-timeout', '30000000']   # 30s
       elif source_string[:4].upper() == "RTMP":
         # Socket I/O timeout for RTMP (microseconds, ffmpeg >= 4.x)
-        generalparams += ["-rw_timeout", "30000000"]  # 10s
+        generalparams += ['-rw_timeout', '30000000']  # 30s
       generalparams += ['-thread_queue_size', '1024']
       generalparams += ['-fflags', 'genpts']
       generalparams += ['-use_wallclock_as_timestamps', '1']
@@ -1181,20 +1181,11 @@ class cam_worker(mp_process):
   async def reset_cam(self):
     if not self.cam_active:
       return()
-    await self.stopprocess() 
+    # stopprocess() kills ffmpeg and sets ff_proc to None,
+    # newprocess() reloads the dbline
+    await self.stopprocess()
     self.logger.info('Cam #'+str(self.id)+' is off')
-    if self.ff_proc is not None:
-      await self.dbline.arefresh_from_db()
-      try:
-        self.ff_proc.send_signal(SIGINT)
-        self.ff_proc.terminate()
-        await self.ff_proc.wait()
-      except ProcessLookupError:
-        self.logger.warning(
-          f'CA{self.id}: Process does not exist anymore. Cannot send signal'
-        )
-      self.ff_proc = None
-    await self.newprocess() 
+    await self.newprocess()
     self.logger.info('Cam #'+str(self.id)+' is on')
     
   async def stop(self):
