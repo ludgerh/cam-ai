@@ -282,14 +282,8 @@ class cam_worker(mp_process):
             except FileNotFoundError:
               pass
           self.got_sigint = True
-          self.do_run = False  
-          if self.is_alive():
-            if self._inq_task:
-              self._inq_task.cancel()
-              try:
-                await self._inq_task
-              except asyncio.CancelledError:
-                pass
+          # do_run = False ends the while loop, this task finishes by itself
+          self.do_run = False
         else:
           self.logger.warning( 
               f'CA{self.id}: Unknown key in Inqueue: {received[0]}'
@@ -983,7 +977,7 @@ class cam_worker(mp_process):
       outparams2 += ['-reset_timestamps', '1']
       outparams2 += [filepath]
     else:
-      self.ffmpeg_recording = True
+      self.ffmpeg_recording = False
     cmd = (generalparams + inparams + outparams1 
       + outparams2)
     #self.logger.info('#####' + str(cmd))
