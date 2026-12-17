@@ -1187,15 +1187,3 @@ class cam_worker(mp_process):
     self.logger.info('Cam #'+str(self.id)+' is off')
     await self.newprocess()
     self.logger.info('Cam #'+str(self.id)+' is on')
-    
-  async def stop(self):
-    if self.is_alive():
-      await asyncio.to_thread(self.inqueue.put, ('stop',))
-      if self._inq_task:
-        self._inq_task.cancel()
-        try:
-          await self._inq_task
-        except asyncio.CancelledError:
-          pass
-      self.shared_mem.shm.close() 
-      await asyncio.to_thread(self.join, 5.0)
