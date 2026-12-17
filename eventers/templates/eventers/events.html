@@ -119,6 +119,28 @@ function isInViewport(elementid) {
   );
 };
 
+// Fetch the page in chunks: Daphne drops websocket messages larger than 1 MB
+function get_events(my_page) {
+  const chunk_size = 1000;
+  let lines = [];
+  function next_chunk() {
+    return(SchoolDBUtilSocket.sendandwait({
+      'command' : 'getevents',
+      'page_nr' : my_page,
+      'start' : lines.length,
+      'count' : chunk_size,
+    })
+    .then((result) => {
+      lines = lines.concat(result);
+      if (result.length < chunk_size) {
+        return(lines);
+      };
+      return(next_chunk());
+    }));
+  };
+  return(next_chunk());
+};
+
 function draw_all_cards() {
   do_run = 0;
   $('#gallery').children().slice(0,-1).remove();
@@ -156,10 +178,7 @@ function draw_all_cards() {
         draw_all_cards();
       };
     });
-    return(SchoolDBUtilSocket.sendandwait({
-      'command' : 'getevents',
-      'page_nr' : page_nr,
-    }));
+    return(get_events(page_nr));
   })
   .then((result) => {
     events = result;
