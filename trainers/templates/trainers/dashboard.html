@@ -1,5 +1,6 @@
 {% extends 'schools/basis.html' %}
 {% comment %}
+trainers/templates/trainers/dashboard.html
 Copyright (C) 2024-2026 by the CAM-AI team, info@cam-ai.de
 More information and complete source: https://github.com/ludgerh/cam-ai
 This program is free software; you can redistribute it and/or
@@ -191,18 +192,37 @@ let model_types_dict = {
 {% endfor %}   
 }; 
 
-function init_var(menu_item, code_string) {
-  trainerutilSocket.sendandwait({
+function show_save_error(message) {
+  $('.modal-title').text('Value not saved');
+  $('.modal-body').text(message);
+  $('#mymodal').modal('show');
+};
+
+function load_var(menu_item, code_string) {
+  return trainerutilSocket.sendandwait({
     'command' : 'get_for_dashboard',
     'item' : code_string,
   })
   .then((result) => {
     $(menu_item).val(result);
+  })
+};
+
+function init_var(menu_item, code_string) {
+  load_var(menu_item, code_string)
+  .then(() => {
     $(menu_item).change(function() {
       trainerutilSocket.sendandwait({
         'command' : 'set_from_dashboard',
         'item' : code_string,
         'value' : $(menu_item).val(),
+      })
+      .then((result) => {
+        if (result != 'OK') {
+          // Not saved: show why and display the stored value again
+          show_save_error(result);
+          load_var(menu_item, code_string);
+        };
       });
       if (code_string == 'model_train_type') {
         trainerutilSocket.sendandwait({
@@ -385,6 +405,9 @@ $(document).ready(function() {
           $('#dl_only_button').removeClass('btn-warning')
         })
       });
+      // Number fields accept the decimal separator of the browser language
+      // (Firefox otherwise follows the page language and rejects '0,2')
+      $('input[type=number]').attr('lang', navigator.language);
       init_var('#trigger', 'trigger');
       init_bool_var('#cbignorecheck', 'ignore_checked');
       init_bool_var('#cbdonate', 'donate_pics');
