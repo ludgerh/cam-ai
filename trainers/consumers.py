@@ -25,7 +25,7 @@ import io
 import os
 from asgiref.sync import sync_to_async
 from os import path, makedirs
-from math import inf
+from math import inf, isfinite
 from time import time, sleep
 from datetime import datetime
 from multiprocessing import Process
@@ -68,6 +68,25 @@ DASHBOARD_ITEMS = {
   'model_finetuning', 'l_rate_min', 'l_rate_max', 'l_rate_target', 
   'early_stop_patience',
 }
+
+def dashboard_value(item, value):
+  # Convert a value from the training dashboard to the type of the school
+  # field. Raises ValueError for values the field cannot take.
+  field = school._meta.get_field(item).get_internal_type()
+  if field == 'FloatField' or field == 'IntegerField':
+    if value is None or isinstance(value, bool):
+      raise ValueError(f'Not a number: {value!r}')
+    result = float(str(value).strip())
+    if not isfinite(result):
+      raise ValueError(f'Not a finite number: {value!r}')
+    if field == 'IntegerField':
+      result = round(result)
+    return(result)
+  if field == 'BooleanField':
+    if not isinstance(value, bool):
+      raise ValueError(f'Not a boolean: {value!r}')
+    return(value)
+  return(str(value))
 
 async def get_trainer_nr(school_line):
   trainerlist = []
@@ -693,19 +712,24 @@ class trainerutil(AsyncWebsocketConsumer):
         if self.maywrite and params['item'] in DASHBOARD_ITEMS:
           schoolline = await school.objects.aget(id = self.schoolnr)
           try:
-            if params['item'] == 'model_finetuning' or params['item'] == 'early_stop_patience':
-              params['value'] = round(float(params['value']))
-            setattr(schoolline, params['item'], params['value'])
-            await schoolline.asave(update_fields = [params['item']])
-          except ValueError:
-            pass 
+            params['value'] = dashboard_value(params['item'], params['value'])
+          except (ValueError, TypeError):
+            # Report the error, the dashboard shows it and reloads the value
+            outlist['data'] = (
+              f"Invalid value for {params['item']}: {params['value']!r}")
+            await self.send(json.dumps(outlist))
+            return()
+          setattr(schoolline, params['item'], params['value'])
+          await schoolline.asave(update_fields = [params['item']])
           if self.trainerline.t_type == 2:
             temp = json.loads(text_data)
             temp['data']['school']=self.schoolline.e_school
+            temp['data']['value'] = params['value']
             await self.ws.send_str(json.dumps(temp))
             returned = await self.ws.receive()
             if json.loads(returned.data)['data'] != 'OK':
-              self.close()	
+              await self.close()
+              return()
           if params['item'] == 'model_type':
             schoolline.last_fit += 1
             await schoolline.asave(update_fields=('last_fit', ))
@@ -713,7 +737,7 @@ class trainerutil(AsyncWebsocketConsumer):
           #logger.info('--> ' + str(outlist))
           await self.send(json.dumps(outlist))	
         else:
-          self.close()						
+          await self.close()
 
       elif params['command'] == 'getavailmodels':
         if self.trainerline.t_type == 2:
